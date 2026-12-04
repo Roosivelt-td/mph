@@ -1,0 +1,280 @@
+{% extends 'base.html' %}
+{% block title %}Actas Electorales y Resultados por Centro Poblado | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Mesas y actas / Actas y resultados{% endblock %}
+
+{% block content %}
+<script>
+const distritosPorProceso = {
+    {% for p in procesos %}
+    '{{ p.id }}': [
+        {% for d in p.distritos.all %}
+        { id: '{{ d.id }}', nombre: '{{ d.nombre|escapejs }}' },
+        {% endfor %}
+    ],
+    {% endfor %}
+};
+
+const distritosTodos = [
+    {% for d in distritos_all %}
+    { id: '{{ d.id }}', nombre: '{{ d.nombre|escapejs }}' },
+    {% endfor %}
+];
+
+const centrosPorDistrito = {
+    {% for d in distritos_all %}
+    '{{ d.id }}': [
+        {% for cp in d.centros_poblados.all %}
+        { id: '{{ cp.id }}', nombre: '{{ cp.nombre|escapejs }}' },
+        {% endfor %}
+    ],
+    {% endfor %}
+};
+</script>
+
+<style>
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 25.4mm 25.4mm 25.4mm 25.4mm;
+    }
+
+    aside, nav, header, footer, .no-print, form, button, .pagination, [x-cloak] {
+        display: none !important;
+    }
+
+    body, html {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-family: 'Times New Roman', Times, serif, 'Arial', sans-serif !important;
+        font-size: 8.5pt !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+    }
+}
+</style>
+
+<div x-data="{
+    filterProceso: '{% if selected_proceso_id %}{{ selected_proceso_id }}{% endif %}',
+    filterDistrito: '{% if selected_distrito_id %}{{ selected_distrito_id }}{% endif %}',
+    filterCentro: '{% if selected_centro_id %}{{ selected_centro_id }}{% endif %}',
+    filterQuery: '{{ query|escapejs }}',
+
+    distritosFiltro() {
+        if (this.filterProceso) {
+            return distritosPorProceso[this.filterProceso] || [];
+        }
+        return distritosTodos;
+    },
+    centrosFiltro() {
+        if (this.filterDistrito) {
+            return centrosPorDistrito[this.filterDistrito] || [];
+        }
+        return [];
+    },
+
+    async fetchActas() {
+        let params = new URLSearchParams({
+            proceso_id: this.filterProceso,
+            distrito_id: this.filterDistrito,
+            centro_id: this.filterCentro,
+            q: this.filterQuery
+        });
+        try {
+            let response = await fetch(window.location.pathname + '?' + params.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            let data = await response.json();
+            if (data.status === 'success') {
+                document.getElementById('actas-table-container').innerHTML = data.html;
+                document.getElementById('total-actas-badge').innerText = data.count;
+                if (document.getElementById('kpi-total-centros-actas')) document.getElementById('kpi-total-centros-actas').innerText = data.total_count;
+                if (document.getElementById('kpi-con-acta-count')) document.getElementById('kpi-con-acta-count').innerText = data.con_acta_count;
+                if (document.getElementById('kpi-pct-con-acta')) document.getElementById('kpi-pct-con-acta').innerText = '(' + data.pct_con_acta + '%)';
+                if (document.getElementById('kpi-pendientes-actas-count')) document.getElementById('kpi-pendientes-actas-count').innerText = data.pendientes_count;
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+}" class="space-y-6">
+
+    <!-- KPI Summary Metrics Row (Responsive 100%) (hidden in print) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 no-print">
+        <!-- 1. TOTAL CENTROS POBLADOS -->
+        <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-xs flex items-center justify-between">
+            <div class="space-y-0.5">
+                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">CENTROS POBLADOS</p>
+                <p id="kpi-total-centros-actas" class="text-2xl font-extrabold text-gray-900 font-mono">{{ total_count }}</p>
+                <p class="text-[10px] text-gray-400">Centros electorales filtrados</p>
+            </div>
+            <div class="p-3 bg-blue-50 text-blue-700 rounded-xl border border-blue-100 shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
+                </svg>
+            </div>
+        </div>
+
+        <!-- 2. CON ACTA / PDF OFICIAL -->
+        <div class="bg-white border border-emerald-200 rounded-xl p-4 shadow-xs flex items-center justify-between bg-emerald-50/30">
+            <div class="space-y-0.5">
+                <p class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">CON ACTA / PDF OFICIAL</p>
+                <div class="flex items-baseline space-x-1.5">
+                    <p id="kpi-con-acta-count" class="text-2xl font-extrabold text-emerald-800 font-mono">{{ con_acta_count }}</p>
+                    <span id="kpi-pct-con-acta" class="text-xs font-bold text-emerald-600 font-mono">({{ pct_con_acta }}%)</span>
+                </div>
+                <p class="text-[10px] text-emerald-700">Acta consolidada cargada</p>
+            </div>
+            <div class="p-3 bg-emerald-100 text-emerald-800 rounded-xl border border-emerald-200 shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+        </div>
+
+        <!-- 3. PENDIENTES DE ACTA -->
+        <div class="bg-white border border-amber-200 rounded-xl p-4 shadow-xs flex items-center justify-between bg-amber-50/30">
+            <div class="space-y-0.5">
+                <p class="text-[11px] font-bold text-amber-800 uppercase tracking-wider">PENDIENTES DE ACTA</p>
+                <p id="kpi-pendientes-actas-count" class="text-2xl font-extrabold text-amber-800 font-mono">{{ pendientes_count }}</p>
+                <p class="text-[10px] text-amber-700">Sin archivo PDF oficial</p>
+            </div>
+            <div class="p-3 bg-amber-100 text-amber-800 rounded-xl border border-amber-200 shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header & Filters Card (hidden in print) -->
+    <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs space-y-4 no-print print:hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+                <h1 class="text-xl font-extrabold text-gray-900 tracking-tight">Consolidado de Actas y Resultados por Centro Poblado</h1>
+                <p class="text-xs text-gray-500 mt-0.5">Gestión y visualización del acta consolidada por centro poblado, incluyendo partido ganador y totales electorales.</p>
+            </div>
+            <button type="button"
+                    @click="window.open('/actas/imprimir/?proceso_id=' + filterProceso + '&distrito_id=' + filterDistrito + '&centro_id=' + filterCentro + '&q=' + encodeURIComponent(filterQuery), '_blank')"
+                    class="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm transition-colors cursor-pointer shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <span>Imprimir Reporte</span>
+            </button>
+        </div>
+
+        <div class="space-y-3.5 pt-3.5 border-t border-gray-100">
+            <!-- Proceso Electoral en la parte superior -->
+            <div class="w-full">
+                <label class="p-2 m-2 block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1.5">PROCESO ELECTORAL *</label>
+                <div class="relative flex items-center">
+                    <select name="proceso_id"
+                            x-model="filterProceso"
+                            @change="filterDistrito = ''; filterCentro = ''; fetchActas()"
+                            class="w-full h-10 pl-3 pr-10 text-xs font-semibold text-gray-800 bg-white border border-gray-300 rounded-lg appearance-none outline-none cursor-pointer hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
+                        <option value="">-- Seleccione Proceso Electoral --</option>
+                        {% for p in procesos %}
+                        <option value="{{ p.id }}">{{ p.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="absolute right-3 inset-y-0 my-auto flex items-center pointer-events-none text-gray-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Distrito, Centro Poblado, Búsqueda y Total Centros -->
+            <div class="flex flex-wrap lg:flex-nowrap items-end gap-3 w-full">
+
+                <!-- 1. DISTRITO -->
+                <div class="flex-1 min-w-[170px]">
+                    <label class="p-2 m-2 block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5 truncate" title="DISTRITO">
+                        DISTRITO
+                    </label>
+                    <div class="relative flex items-center">
+                        <select name="distrito_id"
+                                x-model="filterDistrito"
+                                @change="filterCentro = ''; fetchActas()"
+                                class="w-full h-9 pl-3 pr-8 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg appearance-none outline-none cursor-pointer hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs truncate">
+                            <option value="">Todos los distritos</option>
+                            <template x-for="d in distritosFiltro()" :key="d.id">
+                                <option :value="d.id" x-text="d.nombre"></option>
+                            </template>
+                        </select>
+                        <div class="absolute right-2.5 inset-y-0 my-auto flex items-center pointer-events-none text-gray-400">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. CENTRO POBLADO -->
+                <div class="flex-1 min-w-[170px]">
+                    <label class="p-2 m-2 block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5 truncate" title="CENTRO POBLADO">
+                        CENTRO POBLADO
+                    </label>
+                    <div class="relative flex items-center">
+                        <select name="centro_id"
+                                x-model="filterCentro"
+                                @change="fetchActas()"
+                                class="w-full h-9 pl-3 pr-8 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg appearance-none outline-none cursor-pointer hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs truncate">
+                            <option value="">Todos los centros</option>
+                            <template x-for="cp in centrosFiltro()" :key="cp.id">
+                                <option :value="cp.id" x-text="cp.nombre"></option>
+                            </template>
+                        </select>
+                        <div class="absolute right-2.5 inset-y-0 my-auto flex items-center pointer-events-none text-gray-400">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. BUSCAR CENTRO / UBIGEO -->
+                <div class="flex-[1.4] min-w-[210px]">
+                    <label class="p-2 m-2 block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5 truncate" title="BUSCAR CENTRO POBLADO / UBIGEO">
+                        BUSCAR CENTRO / UBIGEO
+                    </label>
+                    <div class="relative flex items-center">
+                        <div class="absolute left-3 inset-y-0 my-auto flex items-center pointer-events-none text-gray-400">
+                            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </div>
+                        <input type="text"
+                               x-model="filterQuery"
+                               @input.debounce.300ms="fetchActas()"
+                               placeholder="Buscar centro poblado o ubigeo..."
+                               class="w-full h-9 pl-9 pr-3 text-xs font-medium text-gray-800 bg-white border border-gray-300 rounded-lg outline-none hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-2xs placeholder:text-gray-400">
+                    </div>
+                </div>
+
+                <!-- 4. TOTAL CENTROS -->
+                <div class="w-auto shrink-0 min-w-[140px]">
+                    <label class="p-2 m-2 block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5 truncate">
+                        TOTAL CENTROS
+                    </label>
+                    <div class="h-9 flex items-center justify-between px-3.5 bg-white border border-blue-600 rounded-lg shadow-2xs space-x-3">
+                        <span class="text-xs font-bold text-blue-600 truncate">
+                            Registros
+                        </span>
+                        <span id="total-actas-badge" class="text-base font-extrabold text-blue-600 tabular-nums">
+                            {{ page_obj.paginator.count }}
+                        </span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Table Card Container (Dynamic AJAX Update) -->
+    <div id="actas-table-container" class="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden">
+        {% include 'dashboard/partials/actas_table.html' %}
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,145 @@
+
+services:
+  # =================================
+  # DJANGO + GUNICORN
+  # =================================
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: electoral_web
+    restart: unless-stopped
+    user: root
+
+    ports:
+      - "8000:8000"
+      - "8001:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+      PDF_SELECTOR_TMP_DIR: /app/var/pdf_selector_tmp
+
+    command: sh -c "mkdir -p /app/theme/static/theme && mkdir -p /app/var/pdf_selector_tmp && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60"
+
+    expose:
+      - "8000"
+
+    volumes:
+      - .:/app:z
+      - /app/theme/static/theme
+      - static_data:/app/staticfiles
+      - pdf_selector_tmp:/app/var/pdf_selector_tmp
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - electoral_network
+
+
+  # =================================
+  # POSTGRESQL
+  # =================================
+  db:
+    image: postgres:17-alpine
+
+    container_name: electoral_db
+    restart: unless-stopped
+
+    ports:
+      - "5432:5432"
+
+    env_file:
+      - .env
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - electoral_network
+
+
+  # =================================
+  # NGINX
+  # =================================
+  nginx:
+    image: nginx:1.28-alpine
+
+    container_name: electoral_nginx
+    restart: unless-stopped
+
+    ports:
+      - "8080:80"
+
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro,z
+      - static_data:/vol/static:ro,z
+
+    depends_on:
+      - web
+
+    networks:
+      - electoral_network
+
+
+  # =================================
+  # PGADMIN (OPCIONAL)
+  # =================================
+  pgadmin:
+    image: dpage/pgadmin4:9
+
+    container_name: electoral_pgadmin
+    restart: unless-stopped
+
+    profiles:
+      - tools
+
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5050:80"
+
+    depends_on:
+      - db
+
+    networks:
+      - electoral_network
+
+
+# =====================================
+# VOLUMENES PERSISTENTES
+# =====================================
+volumes:
+  postgres_data:
+  static_data:
+  pdf_selector_tmp:
+
+
+# =====================================
+# RED INTERNA
+# =====================================
+networks:
+  electoral_network:
+    driver: bridge

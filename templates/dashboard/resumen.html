@@ -1,0 +1,553 @@
+{% extends 'base.html' %}
+{% block title %}Resumen | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Resumen del sistema / Dashboard{% endblock %}
+
+{% block content %}
+<!-- Load Official Chart.js Library -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<div class="space-y-6">
+
+    <!-- Header & Process Selector Bar -->
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div class="space-y-1">
+            <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span class="text-[11px] font-extrabold text-blue-700 uppercase tracking-wider">
+                    PROCESO ELECTORAL ACTIVO
+                </span>
+                <span class="text-xs text-gray-500 font-mono font-bold">| Fecha: {{ selected_proceso.fecha_eleccion|date:"d/m/Y" }}</span>
+            </div>
+            <h1 class="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">{{ selected_proceso.nombre|default:"Panel de Control Electoral" }}</h1>
+            <p class="text-xs text-gray-500">Municipalidad Provincial de Huamanga — Gerencia de Desarrollo Social</p>
+        </div>
+
+        <!-- Dropdown Process Selector Form -->
+        <form method="get" action="" class="w-full md:w-auto shrink-0">
+            <div class="flex items-center space-x-2 bg-gray-50 p-2 rounded-xl border border-gray-200">
+                <label for="proceso_id" class="text-xs font-extrabold text-blue-900 uppercase shrink-0 px-1 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <span>Proceso Electoral:</span>
+                </label>
+                <select name="proceso_id" id="proceso_id" onchange="this.form.submit()"
+                        class="text-xs font-bold text-gray-900 bg-white border border-gray-300 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer min-w-[240px] shadow-2xs">
+                    {% for p in procesos %}
+                    <option value="{{ p.id }}" {% if selected_proceso and selected_proceso.id == p.id %}selected{% endif %}>
+                        {{ p.nombre }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </form>
+    </div>
+
+    <!-- QUICK ACTIONS TOOLBAR (NUEVO) -->
+    <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-xl p-4 shadow-md text-white flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center space-x-2.5">
+            <span class="p-2 bg-white/10 rounded-lg text-emerald-400 font-bold text-sm">⚡</span>
+            <div>
+                <p class="text-xs font-black uppercase tracking-wider text-blue-200">Acceso Rápido a Operaciones</p>
+                <p class="text-[11px] text-gray-300">Gestión electoral y fiscalización en tiempo real</p>
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{% url 'actas_list' %}" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5">
+                <span>📋 Gestionar Actas</span>
+            </a>
+            <a href="{% url 'centros_poblados_list' %}" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5">
+                <span>🏛️ Centros Poblados</span>
+            </a>
+            <a href="{% url 'consolidado_report' %}" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5">
+                <span>📊 Consolidado Electoral</span>
+            </a>
+            <a href="{% url 'auditoria_list' %}" class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5">
+                <span>🔍 Auditoría</span>
+            </a>
+        </div>
+    </div>
+
+    {% if selected_proceso %}
+
+    <!-- 4 High-Contrast KPI Cards Row (1 Single Line Responsive) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
+
+        <!-- 1. ELECTORES HÁBILES -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex items-center justify-between hover:border-blue-400 transition-colors">
+            <div class="space-y-1">
+                <p class="text-xs font-black text-gray-600 uppercase tracking-wider">ELECTORES HÁBILES</p>
+                <p class="text-3xl sm:text-4xl font-black text-gray-900 font-mono tabular-nums">{{ total_electores }}</p>
+                <span class="inline-block px-2.5 py-0.5 rounded text-xs font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+                    Padrón Certificado
+                </span>
+            </div>
+            <div class="p-3.5 bg-blue-50 text-blue-700 rounded-xl border border-blue-100 shrink-0">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+            </div>
+        </div>
+
+        <!-- 2. CENTROS POBLADOS -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex items-center justify-between hover:border-emerald-400 transition-colors">
+            <div class="space-y-1">
+                <p class="text-xs font-black text-gray-600 uppercase tracking-wider">CENTROS POBLADOS</p>
+                <p class="text-3xl sm:text-4xl font-black text-emerald-950 font-mono tabular-nums">{{ total_centros }}</p>
+                <span class="inline-block px-2.5 py-0.5 rounded text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    Jurisdicciones
+                </span>
+            </div>
+            <div class="p-3.5 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-100 shrink-0">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+            </div>
+        </div>
+
+        <!-- 3. ACTAS PROCESADAS -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex items-center justify-between hover:border-indigo-400 transition-colors">
+            <div class="space-y-1">
+                <p class="text-xs font-black text-gray-600 uppercase tracking-wider">MESAS / ACTAS</p>
+                <div class="flex items-baseline space-x-1.5">
+                    <p class="text-3xl sm:text-4xl font-black text-indigo-950 font-mono tabular-nums">{{ actas_cargadas }}/{{ total_mesas }}</p>
+                    <span class="text-xs sm:text-sm font-black text-indigo-700 font-mono">({{ pct_actas }}%)</span>
+                </div>
+                <div class="w-32 bg-gray-200 rounded-full h-2 overflow-hidden mt-1">
+                    <div class="bg-indigo-600 h-2 rounded-full" style="width: {{ pct_actas }}%"></div>
+                </div>
+            </div>
+            <div class="p-3.5 bg-indigo-50 text-indigo-700 rounded-xl border border-indigo-100 shrink-0">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 01-2-2H5a2 2 0 01-2 2v19a2 2 0 01-2 2z"></path></svg>
+            </div>
+        </div>
+
+        <!-- 4. PARTICIPACIÓN CIUDADANA -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex items-center justify-between hover:border-amber-400 transition-colors">
+            <div class="space-y-1">
+                <p class="text-xs font-black text-gray-600 uppercase tracking-wider">PARTICIPACIÓN %</p>
+                <div class="flex items-baseline space-x-1">
+                    <p class="text-3xl sm:text-4xl font-black text-amber-950 font-mono tabular-nums">{{ pct_participacion }}%</p>
+                    <span class="text-xl font-black text-emerald-600 font-mono">⇧</span>
+                </div>
+                <p class="text-xs font-extrabold text-amber-900 font-mono">{{ total_votos }} votos emitidos</p>
+            </div>
+            <div class="p-3.5 bg-amber-50 text-amber-700 rounded-xl border border-amber-100 shrink-0">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z"></path></svg>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- PURE SVG VISUAL CHARTS ROW (100% Reliable Native SVG - Zero External JS Dependencies) -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+
+        <!-- Native SVG Gauge Chart: Avance Escrutinio -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between space-y-3">
+            <div class="border-b pb-2">
+                <h3 class="text-xs font-black text-gray-900 uppercase tracking-wider">Avance de Actas Procesadas</h3>
+                <p class="text-[10px] text-gray-500 font-semibold">Gauge Escrutinio %</p>
+            </div>
+            <div class="flex flex-col items-center justify-center py-2 relative">
+                <!-- SVG Semi-Circle Arc Gauge -->
+                <svg class="w-48 h-28" viewBox="0 0 100 55">
+                    <!-- Background Track (100% Total) -->
+                    <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round"/>
+                    <!-- Filled Arc (Avance Real de Actas % ) -->
+                    <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#2563eb" stroke-width="11" stroke-linecap="round"
+                          stroke-dasharray="125.66" stroke-dashoffset="{{ gauge_dashoffset }}" />
+                </svg>
+                <div class="text-center mt-[-22px]">
+                    <p class="text-2xl font-black text-gray-900 font-mono">{{ pct_actas }}%</p>
+                    <p class="text-[11px] font-extrabold text-blue-700 font-mono">{{ actas_cargadas }} de {{ total_mesas }} Mesas</p>
+                </div>
+            </div>
+            <div class="text-center text-[10px] font-bold text-gray-400 uppercase border-t pt-2">
+                Meta: 100% Procesado
+            </div>
+        </div>
+
+        <!-- Donut Chart & Analytics List (Modelo exacto de la captura Pi Chart) -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between space-y-3">
+            <div class="border-b pb-2 flex justify-between items-center">
+                <div>
+                    <h3 class="text-xs font-black text-gray-900 uppercase tracking-wider">Distribución del Voto Emitido</h3>
+                    <p class="text-[10px] text-gray-500 font-semibold">Válidos, Blancos, Nulos e Impugnados</p>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-[9px] font-black bg-slate-900 text-white uppercase tracking-wider">
+                    Pi Chart
+                </span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-5 py-2 w-full">
+                <!-- Thick Donut Ring Container (Anillo con Grosor Aumentado p-6 = 24px de Grosor) -->
+                <div class="relative flex items-center justify-center w-48 h-48 shrink-0 min-w-[192px] min-h-[192px] rounded-full p-6 shadow-md"
+                     style="background: {{ conic_gradient_css }};">
+                    <!-- Inner White Circle (Hueco Central) -->
+                    <div class="w-full h-full bg-white rounded-full flex flex-col items-center justify-center text-center p-2 shadow-2xs">
+                        <span class="text-[9px] font-bold text-gray-400 uppercase tracking-widest block">Total Votos</span>
+                        <span class="text-2xl font-black text-gray-800 font-mono block leading-none mt-1">{{ total_votos }}</span>
+                    </div>
+                </div>
+
+                <!-- Right Side List (Valores Grandes en Color + Etiqueta + % - Modelo de la Imagen) -->
+                <div class="space-y-2.5 font-sans flex-1 w-full border-t sm:border-t-0 sm:border-l border-gray-200 pt-3 sm:pt-0 sm:pl-4">
+                    <!-- Row 1: Válidos -->
+                    <div class="flex items-center justify-between pb-2 border-b border-gray-100">
+                        <div class="flex items-baseline space-x-2">
+                            <span class="text-xl sm:text-2xl font-black text-emerald-600 font-mono">{{ total_validos }}</span>
+                            <span class="text-xs font-bold text-gray-700">Votos Válidos</span>
+                        </div>
+                        <span class="text-xs font-mono font-extrabold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">{{ pct_validos }}%</span>
+                    </div>
+
+                    <!-- Row 2: Blancos -->
+                    <div class="flex items-center justify-between pb-2 border-b border-gray-100">
+                        <div class="flex items-baseline space-x-2">
+                            <span class="text-xl sm:text-2xl font-black text-amber-500 font-mono">{{ total_blancos }}</span>
+                            <span class="text-xs font-bold text-gray-700">Votos Blancos</span>
+                        </div>
+                        <span class="text-xs font-mono font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">{{ pct_blancos }}%</span>
+                    </div>
+
+                    <!-- Row 3: Nulos -->
+                    <div class="flex items-center justify-between pb-2 border-b border-gray-100">
+                        <div class="flex items-baseline space-x-2">
+                            <span class="text-xl sm:text-2xl font-black text-red-500 font-mono">{{ total_nulos }}</span>
+                            <span class="text-xs font-bold text-gray-700">Votos Nulos</span>
+                        </div>
+                        <span class="text-xs font-mono font-extrabold text-red-800 bg-red-50 px-2 py-0.5 rounded border border-red-200">{{ pct_nulos }}%</span>
+                    </div>
+
+                    <!-- Row 4: Impugnados -->
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-baseline space-x-2">
+                            <span class="text-xl sm:text-2xl font-black text-purple-600 font-mono">{{ total_impugnados }}</span>
+                            <span class="text-xs font-bold text-gray-700">Impugnados</span>
+                        </div>
+                        <span class="text-xs font-mono font-extrabold text-purple-800 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">{{ pct_impugnados }}%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center text-[10px] font-bold text-gray-400 uppercase border-t pt-2">
+                Resumen General de Cómputo
+            </div>
+        </div>
+
+        <!-- Avance por Distrito List -->
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between space-y-3">
+            <div class="border-b pb-2">
+                <h3 class="text-xs font-black text-gray-900 uppercase tracking-wider">Avance por Distrito</h3>
+                <p class="text-[10px] text-gray-500 font-semibold">% Escrutado por Distrito</p>
+            </div>
+            <div class="space-y-2 py-1 max-h-44 overflow-y-auto custom-scrollbar pr-1">
+                {% for d_info in distritos_info %}
+                <div class="space-y-1">
+                    <div class="flex justify-between items-center text-[11px] font-bold">
+                        <span class="text-gray-800 truncate max-w-[140px]">{{ d_info.distrito.nombre }}</span>
+                        <span class="text-blue-700 font-mono">{{ d_info.pct_avance }}%</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                        <div class="bg-blue-600 h-1.5 rounded-full" style="width: {{ d_info.pct_avance }}%"></div>
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-xs text-gray-400 italic text-center">No hay distritos para mostrar.</p>
+                {% endfor %}
+            </div>
+            <div class="text-center text-[10px] font-bold text-gray-400 uppercase border-t pt-2">
+                {{ distritos_info|length }} Distritos Habilitados
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MAIN DATA TABLES GRID (Side-by-Side 2 Balanced Columns Layout) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN (6/12): Consolidado Table + Avance por Distrito -->
+        <div class="lg:col-span-6 space-y-6">
+
+            <!-- 1. Resultados por Centro Poblado (Consolidados table) -->
+            <div class="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden">
+                <div class="px-5 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50/80">
+                    <div>
+                        <h2 class="text-sm font-black text-gray-900 uppercase tracking-wide">Resultados por Centro Poblado</h2>
+                        <p class="text-xs text-gray-500">Ganador oficial y estado del acta</p>
+                    </div>
+                    <a href="{% url 'consolidado_report' %}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline">
+                        Ver todos &rarr;
+                    </a>
+                </div>
+
+                <div class="overflow-x-auto w-full custom-scrollbar">
+                    <table class="w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
+                        <thead class="bg-gray-50 text-gray-500 uppercase font-bold text-[10px]">
+                            <tr>
+                                <th class="px-4 py-3 text-left">Centro Poblado</th>
+                                <th class="px-4 py-3 text-left">Partido Ganador</th>
+                                <th class="px-4 py-3 text-center">Estado</th>
+                                <th class="px-4 py-3 text-right">Detalle</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 bg-white">
+                            {% for c in consolidados %}
+                            <tr class="hover:bg-blue-50/20 transition-colors">
+                                <td class="px-4 py-3">
+                                    <p class="font-extrabold text-gray-900">📍 {{ c.centro_poblado.nombre }}</p>
+                                    <p class="text-[10px] text-gray-500">{{ c.centro_poblado.distrito.nombre }}</p>
+                                </td>
+                                <td class="px-4 py-3">
+                                    {% if c.lista_ganadora %}
+                                    <div class="flex items-center space-x-1.5">
+                                        {% if c.lista_ganadora.logo %}
+                                        <img src="{{ c.lista_ganadora.logo.url }}" class="w-5 h-5 object-contain rounded bg-white border border-gray-200 p-0.5 shrink-0 shadow-2xs">
+                                        {% else %}
+                                        <span class="w-5 h-5 rounded bg-blue-600 text-white font-extrabold text-[8px] flex items-center justify-center shrink-0 uppercase">
+                                            👑
+                                        </span>
+                                        {% endif %}
+                                        <span class="font-extrabold text-emerald-950 text-xs truncate max-w-[140px]">{{ c.lista_ganadora.nombre }}</span>
+                                    </div>
+                                    {% else %}
+                                    <span class="text-gray-400 italic">-- En cómputo --</span>
+                                    {% endif %}
+                                </td>
+                                <td class="px-4 py-3 text-center">
+                                    {% if c.centro_poblado.bloqueado %}
+                                    <span class="px-2.5 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                                        ✅ Finalizado
+                                    </span>
+                                    {% else %}
+                                    <span class="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                        ⏳ En Cómputo
+                                    </span>
+                                    {% endif %}
+                                </td>
+                                <td class="px-4 py-3 text-right">
+                                    <a href="{% url 'consolidado_detail_report' c.slug_nombre %}" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs inline-flex items-center shadow-2xs transition-colors">
+                                        📜 Ver Detalle
+                                    </a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="px-4 py-6 text-center text-gray-500 italic">No hay registros consolidados aún.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. Avance por Distrito (Provincia de Huamanga) -->
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between space-y-3">
+                <div class="border-b pb-2 flex justify-between items-center">
+                    <div>
+                        <h3 class="text-xs font-black text-gray-900 uppercase tracking-wider">Avance Escrutinio por Distrito</h3>
+                        <p class="text-[10px] text-gray-500 font-semibold">Jurisdicciones de la Provincia de Huamanga</p>
+                    </div>
+                    <a href="{% url 'distritos_list' %}" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer">Ver distritos →</a>
+                </div>
+                <div class="space-y-2.5 overflow-y-auto max-h-72 pr-1">
+                    {% for d_info in distritos_info %}
+                    <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between text-xs">
+                        <div>
+                            <p class="font-black text-gray-900">{{ d_info.distrito.nombre }}</p>
+                            <p class="text-[10px] text-gray-500 font-mono">{{ d_info.actas_cargadas }} de {{ d_info.total_mesas }} mesas procesadas</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="font-black text-blue-700 font-mono text-sm">{{ d_info.pct_avance }}%</span>
+                            <div class="w-24 bg-gray-200 h-1.5 rounded-full overflow-hidden mt-1">
+                                <div class="bg-blue-600 h-1.5 rounded-full" style="width: {{ d_info.pct_avance }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="text-xs text-gray-500 italic p-4 text-center">No hay distritos registrados en este proceso.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN (6/12): Top 10 Listas Ganadoras + Actividad Reciente de Auditoría -->
+        <div class="lg:col-span-6 space-y-6">
+
+            <!-- 1. Top 10 Ranking de Listas Ganadoras por Porcentaje % -->
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
+                <div class="border-b pb-3 flex justify-between items-center">
+                    <div>
+                        <h2 class="text-sm font-extrabold text-gray-900 uppercase tracking-wide">Top 10 Listas Ganadoras por Porcentaje (%)</h2>
+                        <p class="text-[11px] text-gray-500">Ranking por % de votación sobre el total de su centro poblado</p>
+                    </div>
+                    <span class="text-[10px] font-bold font-mono bg-blue-100 text-blue-900 px-2 py-0.5 rounded border border-blue-200">
+                        TOP 10 LÍDERES
+                    </span>
+                </div>
+
+                <div class="space-y-2.5">
+                    {% for g_rank in top_ganadores_ranking %}
+                    <div class="p-3 rounded-xl border space-y-2 transition-all shadow-2xs {% if forloop.first %}bg-amber-50/70 border-amber-300 ring-2 ring-amber-400/20{% elif forloop.counter == 2 %}bg-blue-50/40 border-blue-200{% elif forloop.counter == 3 %}bg-indigo-50/40 border-indigo-200{% else %}bg-gray-50/80 border-gray-200{% endif %}">
+                        <!-- 1 SINGLE HORIZONTAL ROW (FLEX-ROW FLEX-NOWRAP 100%) -->
+                        <div class="flex flex-row flex-nowrap items-center justify-between gap-2.5 w-full">
+
+                            <!-- Left Block: Position, Logo, CP y Partido Ganador -->
+                            <div class="flex items-center space-x-2.5 min-w-0 flex-1">
+                                {% if forloop.first %}
+                                <span class="font-mono font-black text-xs text-amber-900 bg-amber-200 px-2 py-0.5 rounded-md border border-amber-300 shrink-0 flex items-center gap-1">
+                                    👑 #1
+                                </span>
+                                {% else %}
+                                <span class="font-mono font-black text-xs text-slate-700 w-5 text-center shrink-0">#{{ forloop.counter }}</span>
+                                {% endif %}
+
+                                {% if g_rank.partido.logo %}
+                                <img src="{{ g_rank.partido.logo.url }}" class="w-6 h-6 object-contain rounded bg-white border border-gray-200 p-0.5 shrink-0 shadow-2xs">
+                                {% else %}
+                                <span class="w-6 h-6 rounded bg-blue-600 text-white font-extrabold text-[9px] flex items-center justify-center shrink-0 uppercase shadow-2xs">
+                                    {{ g_rank.partido.siglas|default:"P"|slice:":3" }}
+                                </span>
+                                {% endif %}
+
+                                <div class="min-w-0 space-y-0.5">
+                                    <p class="font-black text-gray-900 text-xs sm:text-sm truncate">📍 {{ g_rank.centro_poblado.nombre }} <span class="text-gray-500 font-semibold text-[11px]">({{ g_rank.distrito.nombre }})</span></p>
+                                    <p class="text-[11px] font-bold text-blue-900 truncate">Ganador: <strong class="text-gray-900">{{ g_rank.partido.nombre }}</strong></p>
+                                </div>
+                            </div>
+
+                            <!-- Right Inline Metrics: ELECTORES | REALIZADOS | GANÓ | % GANADOR (Sin bordes externos) -->
+                            <div class="flex items-center space-x-2.5 text-[11px] font-mono font-bold shrink-0 self-end md:self-center">
+                                <div class="text-center px-1">
+                                    <span class="text-[8.5px] text-gray-400 block font-bold uppercase">ELECTORES</span>
+                                    <span class="text-gray-800 font-extrabold text-xs sm:text-sm">{{ g_rank.electores }}</span>
+                                </div>
+                                <span class="text-gray-300 font-light">|</span>
+                                <div class="text-center px-1">
+                                    <span class="text-[8.5px] text-gray-400 block font-bold uppercase">REALIZADOS</span>
+                                    <span class="text-blue-800 font-extrabold text-xs sm:text-sm">{{ g_rank.votos_realizados }}</span>
+                                </div>
+                                <span class="text-gray-300 font-light">|</span>
+                                <div class="text-center px-1">
+                                    <span class="text-[8.5px] text-gray-400 block font-bold uppercase">GANÓ</span>
+                                    <span class="text-emerald-700 font-black text-xs sm:text-sm">{{ g_rank.votos_gano }}</span>
+                                </div>
+                                <span class="text-gray-300 font-light">|</span>
+                                <div class="text-center px-1">
+                                    <span class="text-[8.5px] text-gray-400 block font-bold uppercase">% GANADOR</span>
+                                    <span class="text-emerald-800 font-black text-xs sm:text-sm">{{ g_rank.porcentaje_str }}%</span>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- Multi-color Dynamic Progress Bar -->
+                        <div class="w-full bg-gray-200/90 rounded-full h-1.5 overflow-hidden shadow-inner">
+                            <div class="h-1.5 rounded-full transition-all duration-700 {% if forloop.first %}bg-gradient-to-r from-emerald-500 to-teal-600{% elif forloop.counter == 2 %}bg-gradient-to-r from-blue-500 to-indigo-600{% elif forloop.counter == 3 %}bg-gradient-to-r from-indigo-500 to-purple-600{% elif forloop.counter == 4 %}bg-gradient-to-r from-teal-500 to-cyan-600{% else %}bg-gradient-to-r from-slate-500 to-gray-600{% endif %}"
+                                 style="width: {{ g_rank.porcentaje }}%"></div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="text-xs text-gray-500 italic p-4 text-center">No hay votación consolidada registrada para este proceso.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- 2. Actividad Reciente de Auditoría (Live Feed) -->
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between space-y-3">
+                <div class="border-b pb-2 flex justify-between items-center">
+                    <div>
+                        <h3 class="text-xs font-black text-gray-900 uppercase tracking-wider">Actividad Reciente del Sistema</h3>
+                        <p class="text-[10px] text-gray-500 font-semibold">Registro de Auditoría en Tiempo Real</p>
+                    </div>
+                    <a href="{% url 'auditoria_list' %}" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer">Ver auditoría completa →</a>
+                </div>
+                <div class="space-y-2 overflow-y-auto max-h-72 pr-1">
+                    {% for audit in ultimas_auditorias %}
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black {% if audit.accion == 'CREACION' %}bg-emerald-100 text-emerald-800{% elif audit.accion == 'MODIFICACION' %}bg-blue-100 text-blue-800{% else %}bg-red-100 text-red-800{% endif %}">
+                                {{ audit.accion }}
+                            </span>
+                            <span class="text-[10px] text-gray-400 font-mono">{{ audit.fecha_creacion|date:"d/m/Y H:i" }}</span>
+                        </div>
+                        <p class="text-gray-800 font-medium truncate">{{ audit.detalles }}</p>
+                        <p class="text-[10px] text-gray-500 font-bold">Por: <span class="text-blue-700">{% if audit.usuario %}{{ audit.usuario.username }}{% else %}Sistema{% endif %}</span></p>
+                    </div>
+                    {% empty %}
+                    <p class="text-xs text-gray-500 italic p-4 text-center">No hay registros de auditoría recientes.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    {% else %}
+    <div class="bg-white border border-gray-200 rounded-xl p-12 text-center text-gray-500">
+        <p class="text-sm font-bold text-gray-800">No hay procesos electorales registrados en el sistema.</p>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- CHART.JS INITIALIZATION FOR GAUGE & DONUT CHARTS -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 1. Chart.js Donut Chart (Distribución por Categoría de Voto)
+    const ctxDonut = document.getElementById('votosDonutChart');
+    if (ctxDonut) {
+        new Chart(ctxDonut, {
+            type: 'doughnut',
+            data: {
+                labels: ['Válidos', 'Blancos', 'Nulos', 'Impugnados'],
+                datasets: [{
+                    data: [
+                        {{ total_validos|default:0 }},
+                        {{ total_blancos|default:0 }},
+                        {{ total_nulos|default:0 }},
+                        {{ total_impugnados|default:0 }}
+                    ],
+                    backgroundColor: ['#10b981', '#f59e0b', '#ef4444', '#a855f7'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                cutout: '72%',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { enabled: true }
+                }
+            }
+        });
+    }
+
+    // 2. Chart.js Gauge Semi-Circle (Avance Escrutinio %)
+    const ctxGauge = document.getElementById('gaugeActasChart');
+    if (ctxGauge) {
+        const pctActas = {{ pct_actas|default:0 }};
+        new Chart(ctxGauge, {
+            type: 'doughnut',
+            data: {
+                labels: ['Procesado', 'Pendiente'],
+                datasets: [{
+                    data: [pctActas, Math.max(0, 100 - pctActas)],
+                    backgroundColor: ['#2563eb', '#e2e8f0'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                rotation: -90,
+                circumference: 180,
+                cutout: '75%',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { enabled: true }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

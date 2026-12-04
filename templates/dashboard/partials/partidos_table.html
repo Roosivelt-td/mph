@@ -1,0 +1,105 @@
+<div class="overflow-x-auto w-full custom-scrollbar pb-1.5">
+    <table class="min-w-[850px] w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
+        <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold">
+            <tr>
+                <th class="px-6 py-4 text-left">Logo</th>
+                <th class="px-6 py-4 text-left">Nombre del Partido</th>
+                <th class="px-6 py-4 text-left">Siglas</th>
+                <th class="px-6 py-4 text-left">Ubicación (Centro Poblado / Distrito)</th>
+                <th class="px-6 py-4 text-center">Expediente PDF</th>
+                <th class="px-6 py-4 text-right">Acciones</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+            {% for partido in page_obj %}
+            <tr class="hover:bg-gray-50/70 transition-colors">
+                <td class="px-6 py-4">
+                    {% if partido.logo %}
+                    <div class="w-10 h-10 rounded-lg bg-white border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5 shadow-2xs">
+                        <img src="{{ partido.logo.url }}" alt="{{ partido.nombre }}" class="w-full h-full object-contain shrink-0">
+                    </div>
+                    {% else %}
+                    <div class="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs uppercase shadow-2xs">
+                        {{ partido.siglas|default:"LOGO"|slice:":4" }}
+                    </div>
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4">
+                    <p class="font-extrabold text-gray-900 text-sm leading-snug">{{ partido.nombre }}</p>
+                    <p class="text-[11px] font-bold mt-1">
+                        <span class="text-gray-500">Alcalde:</span>
+                        <span class="{% if partido.alcalde_nombre != 'Por definir' %}text-blue-700 font-extrabold{% else %}text-red-500 font-semibold{% endif %}">{{ partido.alcalde_nombre }}</span>
+                    </p>
+                </td>
+                <td class="px-6 py-4 text-gray-600 font-mono font-semibold">{{ partido.siglas|default:"--" }}</td>
+                <td class="px-6 py-4 text-gray-600 font-medium">
+                    {% if partido.centro_poblado %}
+                    📍 {{ partido.centro_poblado.nombre }} <span class="text-[10px] text-gray-400">({{ partido.centro_poblado.distrito.nombre }})</span>
+                    {% else %}
+                    <span class="text-gray-400">-- Nivel General --</span>
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 text-center">
+                    {% if partido.expediente_pdf and partido.expediente_pdf.name %}
+                    <a href="{{ partido.expediente_pdf.url }}" target="_blank" class="inline-flex items-center text-[11px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1 rounded-md font-bold border border-blue-200 shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5 mr-1 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Ver PDF</span>
+                    </a>
+                    {% elif partido.integrantes.first and partido.integrantes.first.expediente_pdf and partido.integrantes.first.expediente_pdf.name %}
+                    <a href="{{ partido.integrantes.first.expediente_pdf.url }}" target="_blank" class="inline-flex items-center text-[11px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1 rounded-md font-bold border border-blue-200 shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5 mr-1 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Ver PDF</span>
+                    </a>
+                    {% else %}
+                    <span class="text-gray-400 text-[11px]">Sin archivo</span>
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 text-right space-x-2">
+                    <button type="button" @click="openViewPartidoModal('{{ partido.id }}', '{{ partido.nombre|escapejs }}', '{{ partido.siglas|default:''|escapejs }}', [{% for i in partido.integrantes.all %}{ cargo: '{{ i.cargo|escapejs }}', apellido_paterno: '{{ i.apellido_paterno|default:''|escapejs }}', apellido_materno: '{{ i.apellido_materno|default:''|escapejs }}', nombres: '{{ i.nombres|default:''|escapejs }}', nombres_apellidos: '{{ i.nombres_apellidos|escapejs }}', dni: '{{ i.dni|default:''|escapejs }}' }{% if not forloop.last %},{% endif %}{% endfor %}], '{% if partido.expediente_pdf and partido.expediente_pdf.name %}{{ partido.expediente_pdf.url }}{% elif partido.integrantes.first and partido.integrantes.first.expediente_pdf and partido.integrantes.first.expediente_pdf.name %}{{ partido.integrantes.first.expediente_pdf.url }}{% endif %}', '{{ partido.centro_poblado.nombre|default:'General'|escapejs }}', '{% if partido.logo and partido.logo.name %}{{ partido.logo.url }}{% endif %}')" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-semibold text-xs cursor-pointer transition-colors" title="Ver detalles del partido">
+                        👁️ Ver
+                    </button>
+                    <button type="button" @click="openEditPartidoModal('{{ partido.id }}', '{{ partido.nombre|escapejs }}', '{{ partido.siglas|default:''|escapejs }}', [{% for i in partido.integrantes.all %}{ cargo: '{{ i.cargo|escapejs }}', apellido_paterno: '{{ i.apellido_paterno|default:''|escapejs }}', apellido_materno: '{{ i.apellido_materno|default:''|escapejs }}', nombres: '{{ i.nombres|default:''|escapejs }}', nombres_apellidos: '{{ i.nombres_apellidos|escapejs }}', dni: '{{ i.dni|default:''|escapejs }}' }{% if not forloop.last %},{% endif %}{% endfor %}], '{{ partido.expediente_pdf.name|default:'' }}', '{{ partido.centro_poblado.nombre|default:'General'|escapejs }}')" class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded font-semibold text-xs cursor-pointer transition-colors" title="Editar partido">
+                        ✏️ Editar
+                    </button>
+                    <button type="button" @click="openDelete({ id: '{{ partido.id }}', nombre: '{{ partido.nombre|escapejs }}' })" class="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded font-semibold text-xs cursor-pointer transition-colors" title="Eliminar partido">
+                        🗑️ Eliminar
+                    </button>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6" class="px-6 py-12 text-center text-gray-500 space-y-2">
+                    <svg class="w-12 h-12 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    <p class="font-medium text-gray-500 text-sm">No hay partidos políticos registrados para los filtros seleccionados.</p>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination -->
+{% if page_obj.has_other_pages %}
+<div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+    <div>
+        Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> resultados
+    </div>
+    <div class="flex items-center space-x-1">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+        {% endif %}
+
+        {% for p_num in page_obj.paginator.page_range %}
+            {% if p_num == page_obj.number %}
+            <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+            {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+            <a href="?page={{ p_num }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

@@ -1,0 +1,112 @@
+<div class="overflow-x-auto w-full custom-scrollbar pb-1.5">
+    <table class="min-w-[900px] w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
+        <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold text-[11px] border-b border-gray-200">
+            <tr>
+                <th class="px-4 py-4 text-left">N° de Mesa</th>
+                <th class="px-4 py-4 text-left">Centro Poblado</th>
+                <th class="px-4 py-4 text-left">Distrito</th>
+                <th class="px-4 py-4 text-left">Proceso</th>
+                <th class="px-4 py-4 text-center">Hábiles</th>
+                <th class="px-4 py-4 text-center">Válidos</th>
+                <th class="px-4 py-4 text-center">Blancos</th>
+                <th class="px-4 py-4 text-center">Nulos</th>
+                <th class="px-4 py-4 text-center">Impug.</th>
+                <th class="px-4 py-4 text-center">Total Votos</th>
+                <th class="px-4 py-4 text-center">Acciones</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+            {% for mesa in page_obj %}
+            <tr class="hover:bg-gray-50/70 transition-colors">
+                <td class="px-4 py-4">
+                    <p class="font-extrabold text-gray-900 text-xs">Mesa N° {{ mesa.numero_mesa }}</p>
+                </td>
+                <td class="px-4 py-4">
+                    <a href="{% url 'proceso_distrito_centro_detail' mesa.proceso.slug_nombre mesa.centro_poblado.distrito.slug_nombre mesa.centro_poblado.slug_nombre %}"
+                       title="Ir al detalle del centro poblado {{ mesa.centro_poblado.nombre }}"
+                       class="font-bold text-gray-800 hover:text-blue-600 text-xs hover:underline flex items-center gap-1">
+                        <span>📍</span>
+                        <span>{{ mesa.centro_poblado.nombre|default:"--" }}</span>
+                    </a>
+                </td>
+                <td class="px-4 py-4 text-gray-600 font-medium">
+                    {{ mesa.centro_poblado.distrito.nombre|default:"--" }}
+                </td>
+                <td class="px-4 py-4 text-gray-600 font-medium">
+                    {{ mesa.proceso.nombre|default:"--" }}
+                </td>
+                <td class="px-4 py-4 text-center font-extrabold text-blue-700 text-xs font-mono tabular-nums">
+                    {{ mesa.electores_habiles }}
+                </td>
+                <td class="px-4 py-4 text-center font-bold text-emerald-700 text-xs font-mono tabular-nums">
+                    {{ mesa.acta.votos_validos|default:0 }}
+                </td>
+                <td class="px-4 py-4 text-center font-bold text-gray-700 text-xs font-mono tabular-nums">
+                    {{ mesa.acta.votos_blancos|default:0 }}
+                </td>
+                <td class="px-4 py-4 text-center font-bold text-red-600 text-xs font-mono tabular-nums">
+                    {{ mesa.acta.votos_nulos|default:0 }}
+                </td>
+                <td class="px-4 py-4 text-center font-bold text-purple-700 text-xs font-mono tabular-nums">
+                    {{ mesa.acta.votos_impugnados|default:0 }}
+                </td>
+                <td class="px-4 py-4 text-center font-extrabold text-gray-900 text-xs font-mono tabular-nums">
+                    {{ mesa.acta.total_votos|default:0 }}
+                </td>
+                <td class="px-4 py-4 text-center shrink-0">
+                    {% if mesa.acta and mesa.acta.documento_pdf %}
+                    <a href="{{ mesa.acta.documento_pdf.url }}" target="_blank"
+                       title="Ver Acta Escaneada Oficial (PDF)"
+                       class="inline-flex items-center gap-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        <span>Ver PDF</span>
+                    </a>
+                    {% else %}
+                    <a href="{% url 'proceso_distrito_centro_detail' mesa.proceso.slug_nombre mesa.centro_poblado.distrito.slug_nombre mesa.centro_poblado.slug_nombre %}"
+                       title="Ir a gestionar mesa y registrar Acta PDF"
+                       class="inline-flex items-center gap-1 text-xs bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg font-bold shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <span>Cargar PDF</span>
+                    </a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="11" class="px-6 py-12 text-center text-gray-500 space-y-2">
+                    <svg class="w-12 h-12 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+                    </svg>
+                    <p class="font-medium text-gray-500 text-sm">No hay mesas electorales registradas para los filtros seleccionados.</p>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination -->
+{% if page_obj.has_other_pages %}
+<div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+    <div>
+        Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> resultados
+    </div>
+    <div class="flex items-center space-x-1">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+        {% endif %}
+
+        {% for p_num in page_obj.paginator.page_range %}
+            {% if p_num == page_obj.number %}
+            <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+            {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+            <a href="?page={{ p_num }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

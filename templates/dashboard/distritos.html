@@ -1,0 +1,246 @@
+{% extends 'base.html' %}
+{% block title %}Distritos | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Territorio / Distritos{% endblock %}
+
+{% block content %}
+<div x-data="{
+    addModal: false,
+    editModal: false,
+    deleteModal: false,
+    addProvinciaModal: false,
+    confirmEditWord: '',
+    motivoEdicion: '',
+    confirmDeleteWord: '',
+    motivoEliminacion: '',
+    selectedDistrito: { id: '', nombre: '', provincia_id: '' },
+    openEdit(d) {
+        this.selectedDistrito = d;
+        this.confirmEditWord = '';
+        this.motivoEdicion = '';
+        this.editModal = true;
+    },
+    openDelete(d) {
+        this.selectedDistrito = d;
+        this.confirmDeleteWord = '';
+        this.motivoEliminacion = '';
+        this.deleteModal = true;
+    }
+}" @keydown.window.escape="addModal = false; editModal = false; deleteModal = false; addProvinciaModal = false" class="space-y-6">
+
+    <div class="bg-white border border-gray-200 rounded-xl shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <h2 class="text-base font-bold text-gray-900">Distritos electorales (PostgreSQL)</h2>
+
+            <div class="flex items-center space-x-3 w-full sm:w-auto">
+                <form method="get" action="" class="relative flex-1 sm:w-64">
+                    <input type="text" name="q" value="{{ query }}" placeholder="Buscar distrito o provincia..."
+                           class="w-full pl-9 pr-4 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </form>
+
+                <button @click="addModal = true" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center space-x-1 shrink-0 shadow-sm cursor-pointer">
+                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    <span>Agregar distrito</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto w-full custom-scrollbar pb-1.5">
+            <table class="min-w-[700px] w-full divide-y divide-gray-200 text-sm whitespace-nowrap">
+                <thead class="bg-gray-50 text-gray-500 uppercase text-xs tracking-wider font-bold">
+                    <tr>
+                        <th class="px-6 py-3 text-left">Distrito</th>
+                        <th class="px-6 py-3 text-left">Provincia</th>
+                        <th class="px-6 py-3 text-left">Departamento</th>
+                        <th class="px-6 py-3 text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200 bg-white text-xs">
+                    {% for distrito in page_obj %}
+                    <tr class="hover:bg-blue-50/20 transition-colors">
+                        <td class="px-6 py-4 font-bold text-gray-900">{{ distrito.nombre }}</td>
+                        <td class="px-6 py-4 text-gray-700 font-medium">{{ distrito.provincia.nombre }}</td>
+                        <td class="px-6 py-4 text-gray-600">{{ distrito.provincia.departamento }}</td>
+                        <td class="px-6 py-4 text-right space-x-3">
+                            <button @click="openEdit({ id: '{{ distrito.id }}', nombre: '{{ distrito.nombre|escapejs }}', provincia_id: '{{ distrito.provincia.id }}' })" class="text-blue-600 hover:text-blue-800 font-bold text-xs cursor-pointer">Editar</button>
+                            <button @click="openDelete({ id: '{{ distrito.id }}', nombre: '{{ distrito.nombre|escapejs }}' })" class="text-red-600 hover:text-red-800 font-bold text-xs cursor-pointer">Eliminar</button>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-6 py-8 text-center text-gray-500 italic">No se encontraron distritos registrados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if page_obj.has_other_pages %}
+        <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+            <div>
+                Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> resultados
+            </div>
+            <div class="flex items-center space-x-1">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&sort={{ sort }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+                {% endif %}
+
+                {% for p_num in page_obj.paginator.page_range %}
+                    {% if p_num == page_obj.number %}
+                    <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+                    {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+                    <a href="?page={{ p_num }}&q={{ query }}&sort={{ sort }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <a href="?page={{ p_num }}&q={{ query }}&sort={{ sort }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Add Modal -->
+    <div x-show="addModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="addModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-gray-900">Registrar nuevo distrito</h3>
+                <button @click="addModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <form method="post" action="{% url 'distritos_list' %}" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Nombre del distrito *</label>
+                    <input type="text" name="nombre" required oninput="this.value = this.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" class="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ej. San Juan">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Provincia *</label>
+                    <div class="flex items-center space-x-2">
+                        <select name="provincia_id" required class="flex-1 border border-gray-300 rounded-lg px-3 py-2 font-bold focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                            <option value="" disabled selected>-- Seleccione una provincia --</option>
+                            {% for prov in provincias %}
+                            <option value="{{ prov.id }}">{{ prov.nombre }} — {{ prov.departamento }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" @click="addProvinciaModal = true" title="Agregar nueva provincia" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shrink-0 shadow-2xs transition-colors cursor-pointer">
+                            + Provincia
+                        </button>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3 pt-3 border-t">
+                    <button type="button" @click="addModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-xs cursor-pointer">Guardar Distrito</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- EDIT MODAL CON PROTOCOLO DE SEGURIDAD EDITAR 5 MINUTOS -->
+    <div x-show="editModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="editModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-gray-900">Editar distrito</h3>
+                <button @click="editModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <form method="post" :action="'/territorio/distritos/' + selectedDistrito.id + '/editar/'" @submit="$store.editSecurity && $store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1.5">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba la palabra <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" required class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </template>
+
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Nombre del distrito *</label>
+                    <input type="text" name="nombre" x-model="selectedDistrito.nombre" @input="selectedDistrito.nombre = $event.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" required class="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Provincia *</label>
+                    <select name="provincia_id" x-model="selectedDistrito.provincia_id" required class="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                        {% for prov in provincias %}
+                        <option value="{{ prov.id }}">{{ prov.nombre }} — {{ prov.departamento }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="flex justify-end space-x-3 pt-3 border-t">
+                    <button type="button" @click="editModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-5 py-2 text-white rounded-xl font-black shadow-md transition-all">
+                        Actualizar Distrito
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DELETE MODAL CON PROTOCOLO DE SEGURIDAD MANDATORIO ELIMINAR -->
+    <div x-show="deleteModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="deleteModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-red-600">Eliminar distrito</h3>
+                <button @click="deleteModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+
+            <form method="post" :action="'/territorio/distritos/' + selectedDistrito.id + '/eliminar/'" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-xs text-gray-700 leading-snug">
+                    ¿Está seguro de eliminar el distrito <strong class="font-black text-gray-900" x-text="selectedDistrito.nombre"></strong>?
+                </p>
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-3 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba la palabra <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Escriba obligatoriamente el motivo para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-3 border-t">
+                    <button type="button" @click="deleteModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-5 py-2 text-white rounded-xl font-black shadow-md transition-all">
+                        🗑️ Confirmar Eliminación
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,558 @@
+{% extends 'base.html' %}
+{% block title %}Informe Detallado Consolidado | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Reportes / Consolidado electoral / Detalle e informe{% endblock %}
+
+{% block content %}
+<div x-data="{
+    resolucionModalOpen: false,
+    modalAutoridades: [],
+    loadingModal: false,
+
+    async openResolucionModal() {
+        this.resolucionModalOpen = true;
+        this.loadingModal = true;
+        try {
+            let response = await fetch('/reportes/consolidado/{{ consolidado.id }}/resolucion/data/');
+            let data = await response.json();
+            if (data.status === 'success') {
+                this.modalAutoridades = data.autoridades;
+            }
+        } catch (e) {
+            console.error(e);
+        } finally {
+            this.loadingModal = false;
+        }
+    }
+}" @keydown.window.escape="resolucionModalOpen = false" class="space-y-6 max-w-6xl mx-auto">
+
+    <!-- Top Action Bar -->
+    <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+        <div>
+            {% if proceso and centro and centro.distrito %}
+            <a href="{% url 'proceso_distrito_centro_detail' proceso.slug_nombre centro.distrito.slug_nombre centro.slug_nombre %}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline inline-flex items-center mb-1">
+                &larr; Volver al centro poblado {{ centro.nombre }}
+            </a>
+            {% else %}
+            <a href="{% url 'consolidado_report' %}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline inline-flex items-center mb-1">
+                &larr; Volver al listado consolidado
+            </a>
+            {% endif %}
+            <h1 class="text-xl font-extrabold text-gray-900">Informe Detallado Consolidado — Centro Poblado: {{ centro.nombre }}</h1>
+            <p class="text-xs text-gray-500 mt-0.5">Reporte oficial detallado de candidatos, votación por partidos y desglose por mesas electorales.</p>
+        </div>
+        <div class="flex items-center space-x-2.5 shrink-0">
+            {% if proceso and centro and centro.distrito %}
+            <a href="{% url 'proceso_distrito_centro_detail' proceso.slug_nombre centro.distrito.slug_nombre centro.slug_nombre %}"
+               class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition-colors cursor-pointer shrink-0"
+               title="Ver detalle del centro poblado {{ centro.nombre }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                <span>👁️ Ver Detalle</span>
+            </a>
+            {% endif %}
+            <button type="button"
+                    @click="openResolucionModal()"
+                    class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm transition-colors cursor-pointer shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 01-2-2H5a2 2 0 01-2 2v19a2 2 0 01-2 2z"></path></svg>
+                <span>📜 Descargar Archivos</span>
+            </button>
+            <button type="button" onclick="window.print()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm transition-colors cursor-pointer shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <span>Imprimir Informe</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Printable Report Container -->
+    <div class="bg-white border border-gray-200 rounded-xl p-8 shadow-xs space-y-8 print:shadow-none print:border-0 print:p-0">
+
+        <!-- Report Header -->
+        <div class="border-b pb-6 text-center space-y-1">
+            <h2 class="text-xs font-bold text-gray-500 uppercase tracking-widest">Municipalidad Provincial de Huamanga — Control Electoral 2026</h2>
+            <h1 class="text-2xl font-black text-gray-900">INFORME ELECTORAL CONSOLIDADO</h1>
+            <p class="text-sm font-bold text-blue-700">{{ proceso.nombre }}</p>
+        </div>
+
+        <!-- General Info Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 border border-gray-200 rounded-xl p-5 text-xs">
+            <div>
+                <p class="text-gray-500 font-semibold uppercase">Ubicación Geográfica</p>
+                <p class="font-bold text-gray-900 text-sm mt-0.5">📍 {{ centro.nombre }}</p>
+                <p class="text-gray-600 mt-0.5">Distrito: <strong class="text-gray-800">{{ centro.distrito.nombre }}</strong></p>
+                <p class="text-gray-600">Provincia: <strong class="text-gray-800">{{ centro.distrito.provincia.nombre }}</strong></p>
+            </div>
+            <div>
+                <p class="text-gray-500 font-semibold uppercase">Estadísticas Electorales</p>
+                <p class="text-gray-600 mt-0.5">Electores Hábiles (Totales): <strong class="text-blue-700 font-mono text-sm">{{ total_electores }}</strong></p>
+                <p class="text-gray-600">Total Votantes: <strong class="text-emerald-700 font-mono text-sm">{{ total_votos }}</strong></p>
+                <p class="text-gray-600">Participación: <strong class="font-mono text-sm text-emerald-800 font-extrabold">{{ pct_participacion }}%</strong></p>
+            </div>
+            <div>
+                <p class="text-gray-500 font-semibold uppercase">Incidencias y Observaciones</p>
+                <p class="text-gray-600 mt-0.5">Incidencias Violentas:
+                    {% if consolidado.incidencias_violentas %}
+                    <span class="px-2 py-0.5 rounded font-bold bg-red-100 text-red-800">SÍ</span>
+                    {% else %}
+                    <span class="px-2 py-0.5 rounded font-bold bg-emerald-100 text-emerald-800">NO</span>
+                    {% endif %}
+                </p>
+                <p class="text-gray-600 mt-1">Observaciones: <span class="italic text-gray-700">{{ consolidado.observaciones|default:"Ninguna" }}</span></p>
+            </div>
+        </div>
+
+        <!-- SECTION 1: Listado de Partidos e Integrantes -->
+        <div class="space-y-6">
+            <h3 class="text-lg font-extrabold text-gray-900 border-b-2 border-gray-900 pb-2 flex items-center justify-between">
+                <span>1. Listado de Partidos Políticos y Candidatos (Integrantes de Lista)</span>
+            </h3>
+
+            <div class="space-y-6">
+                {% for res in partidos_resultados %}
+                <div class="border-2 border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden p-4 sm:p-5 space-y-3">
+
+                    <!-- Top Row: Full-width Header Bar (Nombre del Partido Ocupa Toda la Línea) -->
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b-2 border-gray-100 pb-3">
+                        <div>
+                            <h4 class="font-black text-gray-900 text-lg sm:text-xl uppercase tracking-tight">{{ res.partido.nombre }}</h4>
+                            {% if res.partido.siglas %}<p class="text-xs text-blue-700 font-mono font-bold mt-0.5">Siglas: {{ res.partido.siglas }}</p>{% endif %}
+                        </div>
+                        <div class="text-left sm:text-right shrink-0">
+                            <span class="text-xs text-gray-500 font-bold block">Votación Obtenida</span>
+                            <span class="text-sm sm:text-base font-extrabold text-emerald-700 font-mono">{{ res.votos }} votos ({{ res.porcentaje_str }}%)</span>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Row: Logo on Left (Posicionado abajo del título) + Candidate Table on Right -->
+                    <div class="flex flex-col md:flex-row gap-4 items-start pt-1">
+                        <!-- LEFT: Logo Image (Ubicado abajo de la línea del nombre) -->
+                        <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-gray-200 bg-white flex items-center justify-center shrink-0 p-1 shadow-2xs">
+                            {% if res.partido.logo %}
+                            <img src="{{ res.partido.logo.url }}" alt="{{ res.partido.nombre }}" class="w-full h-full object-contain rounded-lg">
+                            {% else %}
+                            <div class="w-full h-full rounded-xl bg-blue-600 text-white font-extrabold text-2xl flex items-center justify-center uppercase shadow-inner">
+                                {{ res.partido.siglas|default:"P"|slice:":3" }}
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- RIGHT: Candidate Table -->
+                        <div class="flex-1 min-w-0 w-full">
+                            <div class="border border-gray-200 rounded-lg overflow-hidden">
+                                {% if res.integrantes %}
+                                <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead class="bg-gray-100 text-gray-700 uppercase text-xs font-black tracking-wider">
+                                        <tr>
+                                            <th class="px-4 py-2.5 text-left w-1/4">CARGO</th>
+                                            <th class="px-4 py-2.5 text-left w-2/4">APELLIDOS Y NOMBRES</th>
+                                            <th class="px-4 py-2.5 text-center w-1/4">DNI</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-200 bg-white">
+                                        {% for i in res.integrantes %}
+                                        <tr class="hover:bg-blue-50/30 transition-colors">
+                                            <td class="px-4 py-2.5 font-extrabold text-blue-800 text-xs sm:text-sm uppercase tracking-wide">
+                                                {{ i.cargo }}
+                                            </td>
+                                            <td class="px-4 py-2.5 font-bold text-gray-900 text-sm sm:text-base">
+                                                {{ i.nombres_apellidos }}
+                                            </td>
+                                            <td class="px-4 py-2.5 text-center font-mono font-bold text-gray-800 text-xs sm:text-sm">
+                                                {{ i.dni|default:"--" }}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                                {% else %}
+                                <div class="p-4 text-center text-gray-400 italic text-xs">No hay candidatos registrados para este partido en esta jurisdicción.</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+                {% empty %}
+                <p class="text-xs text-gray-500 italic p-4 border rounded-xl bg-gray-50">No hay partidos políticos registrados para este centro poblado.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- SECTION 2: Informe de Votación por Partido (Votos y Porcentajes) -->
+        <div class="space-y-4">
+            <h3 class="text-base font-extrabold text-gray-900 border-b pb-2 flex items-center gap-2">
+                <span>2. Resultados de Votación por Partido Político</span>
+            </h3>
+
+            <div class="border border-gray-200 rounded-xl overflow-hidden shadow-2xs">
+                <table class="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold text-[11px]">
+                        <tr>
+                            <th class="px-4 py-3 text-left">Partido Político</th>
+                            <th class="px-4 py-3 text-center">Votos Obtenidos</th>
+                            <th class="px-4 py-3 text-center">Porcentaje (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 bg-white">
+                        {% for res in partidos_resultados %}
+                        <tr>
+                            <td class="px-4 py-3 font-bold text-gray-900 text-sm flex items-center space-x-2">
+                                {% if res.partido.logo %}
+                                <img src="{{ res.partido.logo.url }}" class="w-6 h-6 object-contain rounded bg-white border p-0.5 shrink-0">
+                                {% endif %}
+                                <span>{{ res.partido.nombre }} {% if res.partido.siglas %}<span class="text-gray-500 font-mono">({{ res.partido.siglas }})</span>{% endif %}</span>
+                            </td>
+                            <td class="px-4 py-3 text-center font-extrabold text-blue-700 text-sm font-mono tabular-nums">
+                                {{ res.votos }}
+                            </td>
+                            <td class="px-4 py-3 text-center font-extrabold text-emerald-700 text-sm font-mono tabular-nums">
+                                {{ res.porcentaje_str }}%
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="3" class="px-4 py-6 text-center text-gray-500 italic">No hay registros de votación.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Resumen Totales (Blancos, Nulos, Impugnados y Total Votos) -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                <div class="bg-amber-50/60 border border-amber-200 rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-amber-800 font-bold uppercase">Blancos</p>
+                    <p class="text-base font-black text-amber-900 mt-0.5">{{ total_blancos }}</p>
+                    <p class="text-[10px] font-bold text-amber-700 font-mono mt-0.5">{{ pct_blancos }}%</p>
+                </div>
+                <div class="bg-red-50 border border-red-200 rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-red-800 font-bold uppercase">Nulos</p>
+                    <p class="text-base font-black text-red-900 mt-0.5">{{ total_nulos }}</p>
+                    <p class="text-[10px] font-bold text-red-700 font-mono mt-0.5">{{ pct_nulos }}%</p>
+                </div>
+                <div class="bg-purple-50 border border-purple-200 rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-purple-800 font-bold uppercase">Impugnados</p>
+                    <p class="text-base font-black text-purple-900 mt-0.5">{{ total_impugnados }}</p>
+                    <p class="text-[10px] font-bold text-purple-700 font-mono mt-0.5">{{ pct_impugnados }}%</p>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-emerald-800 font-bold uppercase">Total Votos</p>
+                    <p class="text-base font-black text-emerald-900 mt-0.5">{{ total_votos }}</p>
+                    <p class="text-[10px] font-extrabold text-emerald-700 font-mono mt-0.5">100.00%</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION 3: Desglose Detallado de Votos por Mesas Electorales (Matriz de Cruce) -->
+        <div class="space-y-4">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b pb-2">
+                <h3 class="text-base font-extrabold text-gray-900">
+                    3. Desglose Detallado de Votos por Mesas Electorales
+                </h3>
+                <div class="flex items-center gap-4 text-xs font-mono font-bold bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                    <span>Total Electores: <strong class="text-blue-700">{{ total_electores }}</strong></span>
+                    <span class="text-slate-300">|</span>
+                    <span>Votaron: <strong class="text-emerald-700">{{ total_votos }}</strong></span>
+                </div>
+            </div>
+
+            <div class="border border-gray-200 rounded-xl overflow-hidden shadow-2xs">
+                <div class="overflow-x-auto min-w-full">
+                    <table class="min-w-full divide-y divide-gray-200 text-xs">
+                        <thead class="bg-gray-50 text-gray-600 uppercase font-black text-[11px]">
+                            <tr>
+                                <th class="px-4 py-3 text-left w-48 whitespace-nowrap">Organización / Categoría</th>
+                                {% for m in mesas %}
+                                <th class="px-4 py-3 text-center whitespace-nowrap">
+                                    <span>Mesa N° {{ m.numero_mesa }}</span>
+                                    <span class="block text-[10px] font-semibold text-blue-700 font-mono">{{ m.electores_habiles }} hab.</span>
+                                </th>
+                                {% endfor %}
+                                <th class="px-4 py-3 text-center whitespace-nowrap bg-slate-100 text-slate-900 font-black">
+                                    TOTAL VOTOS
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 bg-white">
+                            <!-- Rows for Partidos Políticos -->
+                            {% for p_fila in partidos_filas %}
+                            <tr class="hover:bg-blue-50/20 transition-colors">
+                                <td class="px-4 py-3 font-bold text-gray-900 flex items-center space-x-2">
+                                    {% if p_fila.partido.logo %}
+                                    <img src="{{ p_fila.partido.logo.url }}" class="w-5 h-5 object-contain rounded shrink-0 border border-gray-200">
+                                    {% endif %}
+                                    <span>{{ p_fila.partido.nombre }}</span>
+                                </td>
+                                {% for v_m in p_fila.votos_mesas %}
+                                <td class="px-4 py-3 text-center font-mono font-bold text-blue-800 text-sm">
+                                    {{ v_m }}
+                                </td>
+                                {% endfor %}
+                                <td class="px-4 py-3 text-center font-mono font-extrabold text-blue-900 text-sm bg-blue-50/50">
+                                    {{ p_fila.total_partido }}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="{{ mesas|length|add:2 }}" class="px-4 py-4 text-center text-gray-400 italic">No hay partidos registrados.</td>
+                            </tr>
+                            {% endfor %}
+
+                            <!-- Row for Votos Blancos -->
+                            <tr class="hover:bg-amber-50/20 transition-colors">
+                                <td class="px-4 py-3 font-bold text-amber-900">
+                                    Votos Blancos
+                                </td>
+                                {% for b_m in blancos_mesas %}
+                                <td class="px-4 py-3 text-center font-mono font-bold text-amber-800 text-sm">
+                                    {{ b_m }}
+                                </td>
+                                {% endfor %}
+                                <td class="px-4 py-3 text-center font-mono font-extrabold text-amber-900 text-sm bg-amber-50/50">
+                                    {{ total_blancos }}
+                                </td>
+                            </tr>
+
+                            <!-- Row for Votos Nulos -->
+                            <tr class="hover:bg-red-50/20 transition-colors">
+                                <td class="px-4 py-3 font-bold text-red-900">
+                                    Votos Nulos
+                                </td>
+                                {% for n_m in nulos_mesas %}
+                                <td class="px-4 py-3 text-center font-mono font-bold text-red-800 text-sm">
+                                    {{ n_m }}
+                                </td>
+                                {% endfor %}
+                                <td class="px-4 py-3 text-center font-mono font-extrabold text-red-900 text-sm bg-red-50/50">
+                                    {{ total_nulos }}
+                                </td>
+                            </tr>
+
+                            <!-- Row for Votos Impugnados -->
+                            <tr class="hover:bg-purple-50/20 transition-colors">
+                                <td class="px-4 py-3 font-bold text-purple-900">
+                                    Votos Impugnados
+                                </td>
+                                {% for i_m in impugnados_mesas %}
+                                <td class="px-4 py-3 text-center font-mono font-bold text-purple-800 text-sm">
+                                    {{ i_m }}
+                                </td>
+                                {% endfor %}
+                                <td class="px-4 py-3 text-center font-mono font-extrabold text-purple-900 text-sm bg-purple-50/50">
+                                    {{ total_impugnados }}
+                                </td>
+                            </tr>
+                        </tbody>
+
+                        <!-- Bottom Summary Row: Total Votos Emitidos -->
+                        <tfoot class="bg-gray-100 border-t-2 border-gray-300 font-extrabold text-xs">
+                            <tr>
+                                <td class="px-4 py-3 text-left font-black text-gray-900 uppercase">
+                                    Total Votos Emitidos
+                                </td>
+                                {% for tot_m in totales_mesas %}
+                                <td class="px-4 py-3 text-center font-mono font-black text-gray-900 text-sm">
+                                    {{ tot_m }}
+                                </td>
+                                {% endfor %}
+                                <td class="px-4 py-3 text-center font-mono font-black text-emerald-950 text-sm bg-emerald-100/60">
+                                    {{ total_votos }}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Sub-Summary Block (Votos Válidos por Mesa) -->
+            <div class="border border-gray-200 rounded-xl overflow-hidden shadow-2xs mt-4">
+                <div class="overflow-x-auto min-w-full">
+                    <table class="min-w-full divide-y divide-gray-200 text-xs">
+                        <tbody class="divide-y divide-gray-200 bg-white">
+                            <tr class="bg-emerald-50/40">
+                                <td class="px-4 py-3 font-black text-emerald-900 w-48 whitespace-nowrap uppercase">
+                                    Votos Válidos Por Mesa
+                                </td>
+                                {% for val_m in validos_mesas %}
+                                <td class="px-4 py-3 text-center font-mono font-bold text-emerald-800 text-sm whitespace-nowrap">
+                                    {{ val_m }}
+                                </td>
+                                {% endfor %}
+                                <td class="px-4 py-3 text-center font-mono font-black text-emerald-950 text-sm bg-emerald-100/80 whitespace-nowrap">
+                                    {{ total_validos }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MODAL: Descargar Resolución y Archivos Electorales (Ancho Automático y Alto Contraste) -->
+    <div x-cloak
+         x-show="resolucionModalOpen"
+         class="fixed inset-0 bg-gray-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs print:hidden"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0 scale-95"
+         x-transition:enter-end="opacity-100 scale-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100 scale-100"
+         x-transition:leave-end="opacity-0 scale-95">
+
+        <div @click.away="resolucionModalOpen = false" class="bg-white rounded-2xl w-auto min-w-[340px] max-w-[92vw] sm:min-w-[580px] md:min-w-[700px] shadow-2xl border border-gray-200 overflow-hidden space-y-0">
+            <!-- Modal Header (Alto Contraste y Colores Resaltados) -->
+            <div class="bg-slate-900 text-white p-5 flex justify-between items-center border-b border-slate-800">
+                <div class="flex items-center space-x-3.5">
+                    <div class="p-2.5 bg-blue-600 text-white rounded-xl shadow-sm border border-blue-500/30">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 01-2-2H5a2 2 0 01-2 2v19a2 2 0 01-2 2z"></path></svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black text-white tracking-wide">Archivos y Resoluciones Oficiales</h3>
+                        <p class="text-xs font-semibold text-slate-300 mt-0.5">Centro Poblado: <strong class="text-amber-300 font-extrabold">{{ centro.nombre }}</strong> (Distrito: <strong class="text-amber-300 font-extrabold">{{ centro.distrito.nombre }}</strong>)</p>
+                    </div>
+                </div>
+                <button type="button" @click="resolucionModalOpen = false" class="text-slate-300 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer text-2xl font-bold leading-none" title="Cerrar modal">
+                    &times;
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-5 text-xs max-h-[75vh] overflow-y-auto">
+
+                <!-- 1. DESTACADO: Botón de Descarga Directa de la Resolución .docx -->
+                <div class="bg-gradient-to-r from-blue-50 to-emerald-50 border-2 border-emerald-300 rounded-xl p-4 sm:p-5 space-y-3 shadow-xs">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div class="space-y-1.5">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 uppercase tracking-wider">
+                                Documento Oficial Word (.docx)
+                            </span>
+                            <h4 class="text-base font-black text-gray-900">Resolución de Alcaldía de Proclamación</h4>
+                            <p class="text-xs text-gray-700 leading-relaxed">
+                                Genera la resolución en Word usando el modelo matriz oficial de Huamanga (Bookman Old Style) con los datos del centro poblado, la lista ganadora y sus autoridades con DNI.
+                            </p>
+                        </div>
+                        <a href="{% url 'descargar_resolucion_docx' consolidado.id %}"
+                           class="w-full sm:w-auto px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-extrabold flex items-center justify-center space-x-2 shadow-md transition-all shrink-0 cursor-pointer text-xs whitespace-nowrap">
+                            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            <span class="text-white font-extrabold">⏬ Descargar Resolución (.docx)</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- 2. DESTACADO: Botón de Descarga del Reporte Modelo OCROS .docx -->
+                <div class="bg-gradient-to-r from-slate-50 to-blue-50 border-2 border-blue-300 rounded-xl p-4 sm:p-5 space-y-3 shadow-xs">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div class="space-y-1.5">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-900 border border-blue-300 uppercase tracking-wider">
+                                Reporte Consolidado Word (.docx)
+                            </span>
+                            <h4 class="text-base font-black text-gray-900">Reporte Modelo OCROS (Cuadros 01, 02, 03)</h4>
+                            <p class="text-xs text-gray-700 leading-relaxed">
+                                Genera el informe técnico en Word estructurado en tablas oficiales (Cuadro 01: Candidatos, Cuadro 02: Votación por partidos %, Cuadro 03: Nómina de Autoridades con DNI).
+                            </p>
+                        </div>
+                        <a href="{% url 'descargar_documento_ocros_docx' consolidado.id %}"
+                           class="w-full sm:w-auto px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-extrabold flex items-center justify-center space-x-2 shadow-md transition-all shrink-0 cursor-pointer text-xs whitespace-nowrap">
+                            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 01-2-2H5a2 2 0 01-2 2v19a2 2 0 01-2 2z"></path></svg>
+                            <span class="text-white font-extrabold">📑 Descargar Reporte OCROS (.docx)</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- 3. PADRÓN ELECTORAL Y ACTA ELECTORAL DEL CENTRO POBLADO -->
+                <div class="space-y-2 pt-2 border-t border-gray-200">
+                    <p class="font-extrabold text-gray-900 uppercase text-[10px] tracking-wider">Documentos de Padrón y Actas de Sufragio:</p>
+                    <div class="space-y-2">
+                        <!-- Padrón General -->
+                        {% if padron_doc %}
+                        <div class="p-3.5 bg-emerald-50/80 border border-emerald-300 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                            <div class="space-y-1 min-w-0">
+                                <div class="flex items-center space-x-2 flex-wrap gap-1">
+                                    <span class="px-2.5 py-0.5 bg-emerald-200 text-emerald-950 rounded font-extrabold text-[10px]">PADRÓN GENERAL</span>
+                                    {% if padron_doc.clave %}
+                                    <span class="px-2.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded font-mono font-bold text-[10px] flex items-center gap-1">
+                                        🔑 Clave PDF: <strong>{{ padron_doc.clave }}</strong>
+                                    </span>
+                                    {% endif %}
+                                </div>
+                                <p class="font-extrabold text-emerald-950 text-xs truncate">{{ padron_doc.nombre }}</p>
+                            </div>
+                            {% if padron_doc.archivo and padron_doc.archivo.name %}
+                            <a href="{{ padron_doc.archivo.url }}" target="_blank" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-extrabold text-xs shrink-0 shadow-2xs whitespace-nowrap cursor-pointer">
+                                📥 Ver / Descargar Padrón General PDF
+                            </a>
+                            {% else %}
+                            <span class="text-xs text-amber-700 font-bold italic">PDF no disponible</span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        <!-- Acta Electoral -->
+                        <div class="p-3.5 bg-blue-50/80 border border-blue-300 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                            <div class="space-y-1 min-w-0">
+                                <span class="px-2.5 py-0.5 bg-blue-200 text-blue-950 rounded font-extrabold text-[10px]">ACTA ELECTORAL</span>
+                                <p class="font-extrabold text-blue-950 text-xs">Acta Electoral Unificada del Centro Poblado — {{ centro.nombre }}</p>
+                            </div>
+                            <a href="{% url 'centro_poblado_consolidar_pdf' centro.id %}" target="_blank" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-extrabold text-xs shrink-0 shadow-2xs whitespace-nowrap cursor-pointer">
+                                📥 Ver / Descargar Acta Electoral PDF
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. OTROS DOCUMENTOS ADICIONALES REGISTRADOS -->
+                {% if centro.documentos_adicionales.all %}
+                <div class="space-y-2 pt-2 border-t border-gray-200">
+                    <p class="font-extrabold text-gray-900 uppercase text-[10px] tracking-wider">Otros Documentos Electorales Registrados:</p>
+                    <div class="space-y-1.5">
+                        {% for doc in centro.documentos_adicionales.all %}
+                        <div class="flex items-center justify-between p-2.5 bg-gray-50 rounded-lg border border-gray-200 text-xs gap-3">
+                            <div class="flex items-center space-x-2 truncate">
+                                <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                <span class="font-extrabold text-gray-900 truncate">{{ doc.nombre }}</span>
+                                <span class="text-[10px] bg-gray-200 text-gray-800 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">{{ doc.get_tipo_display }}</span>
+                            </div>
+                            {% if doc.archivo %}
+                            <a href="{{ doc.archivo.url }}" target="_blank" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-extrabold text-[11px] shrink-0 shadow-2xs whitespace-nowrap">
+                                Ver PDF
+                            </a>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- 5. AUTORIDADES PROCLAMADAS CON DNI (Al final del modal) -->
+                <div class="space-y-2 pt-2 border-t border-gray-200">
+                    <div class="flex justify-between items-center">
+                        <p class="font-extrabold text-gray-900 uppercase text-[10px] tracking-wider">Autoridades Electas Proclamadas:</p>
+                        <span x-show="loadingModal" class="text-xs text-blue-700 font-bold animate-pulse">Cargando datos...</span>
+                    </div>
+
+                    <div class="max-h-48 overflow-y-auto space-y-1.5 border border-gray-200 rounded-xl p-3 bg-gray-50">
+                        <template x-for="(auth, idx) in modalAutoridades" :key="idx">
+                            <div class="flex justify-between items-center bg-white p-2.5 rounded-lg border border-gray-200 text-xs">
+                                <div>
+                                    <span class="font-extrabold text-blue-900 uppercase" x-text="auth.rol_raw + ':'"></span>
+                                    <span class="font-extrabold text-gray-900 ml-1.5" x-text="auth.nombre"></span>
+                                </div>
+                                <span class="font-mono font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded border border-gray-200 shrink-0 ml-2" x-text="'DNI ' + auth.dni"></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 bg-gray-50 border-t border-gray-200 flex justify-end">
+                <button type="button" @click="resolucionModalOpen = false" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl font-bold transition-colors cursor-pointer text-xs">
+                    Cerrar Ventana
+                </button>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

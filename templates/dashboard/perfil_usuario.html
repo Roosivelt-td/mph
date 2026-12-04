@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% block title %}Mi Perfil | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Acceso / Mi Perfil de Usuario{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-5xl mx-auto">
+
+    <!-- Clean Header Card -->
+    <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="flex items-center space-x-4">
+            <div class="w-16 h-16 rounded-2xl bg-blue-600 text-white font-black text-2xl flex items-center justify-center shrink-0 shadow-md">
+                {{ user_obj.username|slice:":2"|upper }}
+            </div>
+            <div class="space-y-1">
+                <div class="flex items-center space-x-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-900 border border-blue-200 uppercase">
+                        {% if user_obj.is_superuser %}Superadministrador{% elif user_obj.is_staff %}Operador Autorizado{% else %}Usuario Consultor{% endif %}
+                    </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-black text-gray-900">👤 {{ user_obj.username }}</h1>
+                <p class="text-xs font-medium text-gray-500">{{ user_obj.email|default:"Sin correo electrónico registrado" }}</p>
+            </div>
+        </div>
+
+        <a href="{% url 'usuarios_list' %}" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold transition-colors shrink-0">
+            &larr; Volver a Usuarios
+        </a>
+    </div>
+
+    <!-- Main Grid (6/12 and 6/12) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN (6/12): User Configuration & Permissions -->
+        <div class="lg:col-span-6 space-y-6">
+
+            <!-- Profile Settings Form -->
+            <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-4">
+                <div class="border-b border-gray-200 pb-3">
+                    <h2 class="text-sm font-black text-gray-900 uppercase tracking-wider">Configuración de la Cuenta</h2>
+                    <p class="text-xs text-gray-500">Actualice sus datos personales y contraseña de acceso</p>
+                </div>
+
+                <form method="post" action="{% url 'perfil_usuario' %}" class="space-y-4 text-xs">
+                    {% csrf_token %}
+                    <div>
+                        <label class="block font-extrabold text-gray-800 uppercase mb-1">Nombre de usuario *</label>
+                        <input type="text" name="username" value="{{ user_obj.username }}" required class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                    </div>
+
+                    <div>
+                        <label class="block font-extrabold text-gray-800 uppercase mb-1">Correo electrónico</label>
+                        <input type="email" name="email" value="{{ user_obj.email|default:'' }}" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-xs font-medium text-gray-900 focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                    </div>
+
+                    <div>
+                        <label class="block font-extrabold text-gray-800 uppercase mb-1">Nueva Contraseña (Opcional)</label>
+                        <input type="password" name="password" placeholder="Ingresar contraseña solo si desea cambiarla" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-xs font-medium text-gray-900 focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                    </div>
+
+                    <div class="pt-3 border-t border-gray-200 flex justify-end">
+                        <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer flex items-center gap-1.5">
+                            <span>💾 Guardar Cambios</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Active Permissions Card -->
+            <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-3">
+                <div class="border-b border-gray-200 pb-2">
+                    <h3 class="text-xs font-black text-gray-900 uppercase tracking-wider">Permisos de Usuario en el Sistema</h3>
+                    <p class="text-[11px] text-gray-500">Autorizaciones asignadas para esta cuenta</p>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                    <div class="p-3 rounded-xl border text-center font-bold text-xs space-y-1 {% if can_add %}bg-emerald-50 border-emerald-300 text-emerald-900{% else %}bg-gray-50 border-gray-200 text-gray-400 opacity-60{% endif %}">
+                        <span class="block text-base">➕</span>
+                        <span>Registrar</span>
+                    </div>
+
+                    <div class="p-3 rounded-xl border text-center font-bold text-xs space-y-1 {% if can_change %}bg-blue-50 border-blue-300 text-blue-900{% else %}bg-gray-50 border-gray-200 text-gray-400 opacity-60{% endif %}">
+                        <span class="block text-base">✏️</span>
+                        <span>Editar</span>
+                    </div>
+
+                    <div class="p-3 rounded-xl border text-center font-bold text-xs space-y-1 {% if can_delete %}bg-red-50 border-red-300 text-red-900{% else %}bg-gray-50 border-gray-200 text-gray-400 opacity-60{% endif %}">
+                        <span class="block text-base">🗑️</span>
+                        <span>Eliminar</span>
+                    </div>
+
+                    <div class="p-3 rounded-xl border text-center font-bold text-xs space-y-1 {% if can_view %}bg-gray-100 border-gray-300 text-gray-900{% else %}bg-gray-50 border-gray-200 text-gray-400 opacity-60{% endif %}">
+                        <span class="block text-base">👁️</span>
+                        <span>Ver</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN (6/12): Personal Audit Activity Summary -->
+        <div class="lg:col-span-6 bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-4">
+            <div class="border-b border-gray-200 pb-3 flex justify-between items-center">
+                <div>
+                    <h3 class="text-sm font-black text-gray-900 uppercase tracking-wider">Historial de Actividad</h3>
+                    <p class="text-[11px] text-gray-500">Movimientos personales en auditoría</p>
+                </div>
+                <a href="{% url 'auditoria_list' %}?usuario_id={{ user_obj.id }}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline">
+                    Ver auditoría completa &rarr;
+                </a>
+            </div>
+
+            <!-- 3 Summary Badges -->
+            <div class="grid grid-cols-3 gap-2.5 text-center font-mono text-xs">
+                <div class="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl">
+                    <span class="text-[9px] font-extrabold text-emerald-700 uppercase block">Registros</span>
+                    <strong class="text-emerald-950 text-base font-black">{{ c_count }}</strong>
+                </div>
+                <div class="p-2.5 bg-blue-50 border border-blue-200 rounded-xl">
+                    <span class="text-[9px] font-extrabold text-blue-700 uppercase block">Ediciones</span>
+                    <strong class="text-blue-950 text-base font-black">{{ m_count }}</strong>
+                </div>
+                <div class="p-2.5 bg-red-50 border border-red-200 rounded-xl">
+                    <span class="text-[9px] font-extrabold text-red-700 uppercase block">Borrados</span>
+                    <strong class="text-red-950 text-base font-black">{{ e_count }}</strong>
+                </div>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-gray-200 text-xs max-h-[380px] overflow-y-auto custom-scrollbar pr-1">
+                {% for r in movimientos_propios %}
+                <div class="p-3 bg-gray-50/80 border border-gray-200 rounded-xl space-y-1 hover:border-gray-300 transition-colors">
+                    <div class="flex justify-between items-center text-[10px]">
+                        <span class="px-2 py-0.5 font-extrabold rounded {% if r.accion == 'CREACION' %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif r.accion == 'MODIFICACION' %}bg-blue-100 text-blue-800 border border-blue-200{% else %}bg-red-100 text-red-800 border border-red-200{% endif %}">
+                            {{ r.get_accion_display }}
+                        </span>
+                        <span class="text-gray-400 font-mono font-bold">{{ r.fecha_creacion|date:"d/m/Y H:i:s" }}</span>
+                    </div>
+                    <p class="text-[11px] text-gray-800 font-medium leading-snug line-clamp-2">{{ r.detalles }}</p>
+                </div>
+                {% empty %}
+                <p class="text-xs text-gray-400 italic text-center p-6">Aún no se registran movimientos personales en el sistema.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

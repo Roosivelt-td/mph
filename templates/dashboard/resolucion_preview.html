@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resolución de Alcaldía — {{ datos.centro_poblado }}</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 20mm;
+        }
+
+        *, *:before, *:after {
+            box-sizing: border-box;
+        }
+
+        body, html {
+            background-color: #1e293b;
+            color: #0f172a;
+            font-family: "Bookman Old Style", Georgia, "Times New Roman", serif !important;
+            font-size: 11pt;
+            line-height: 1.6;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Responsive Document Sheet Container */
+        .document-paper-container {
+            width: 100%;
+            max-width: 900px;
+            min-height: 297mm;
+            padding: 32px sm:padding: 48px;
+            margin: 24px auto;
+            background: #ffffff;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+
+        /* Yellow Highlight Effect (Matching Official Template Sombreados) */
+        .hl-yellow {
+            background-color: #fef08a;
+            padding: 1px 4px;
+            border-radius: 2px;
+            font-weight: bold;
+        }
+
+        /* Top Fixed Controls Header */
+        .preview-controls {
+            position: sticky;
+            top: 0;
+            z-index: 9999;
+            background: rgba(15, 23, 42, 0.95);
+            padding: 12px 20px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(6px);
+        }
+
+        @media print {
+            body {
+                background: white !important;
+                padding: 0 !important;
+            }
+            .document-paper-container {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            .preview-controls {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Top Fixed Controls Bar -->
+    <div class="preview-controls print:hidden font-sans border-b border-slate-700">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center space-x-3 text-white">
+                <div class="p-2 bg-blue-600 rounded-lg text-white font-bold">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 01-2-2H5a2 2 0 01-2 2v19a2 2 0 01-2 2z"></path></svg>
+                </div>
+                <div>
+                    <h2 class="text-sm font-extrabold text-white">Vista Previa Completa de Resolución de Alcaldía</h2>
+                    <p class="text-xs text-slate-400">Centro Poblado: {{ datos.centro_poblado }} (Distrito: {{ datos.distrito }})</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <button type="button"
+                        onclick="confirmarYDescargar()"
+                        class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-lg transition-all cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span>⏬ Confirmar y Descargar Word (.docx)</span>
+                </button>
+
+                <button type="button"
+                        onclick="window.print()"
+                        class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    <span>Imprimir</span>
+                </button>
+
+                <button type="button"
+                        onclick="window.close()"
+                        class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+                    &times; Cerrar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DOCUMENT PAPER SHEET CONTAINER -->
+    <div class="p-4 sm:p-8">
+        <div class="document-paper-container">
+
+            <!-- INSTITUTIONAL HEADER -->
+            <div class="text-center border-b-2 border-slate-900 pb-5 mb-6 space-y-1">
+                <p class="text-[11pt] font-extrabold uppercase tracking-widest text-slate-900">MUNICIPALIDAD PROVINCIAL DE HUAMANGA</p>
+                <p class="text-[9.5pt] font-bold text-slate-700 uppercase tracking-wider">GERENCIA DE DESARROLLO SOCIAL — CONTROL ELECTORAL 2026</p>
+                <h1 class="text-[14pt] font-black uppercase text-slate-950 mt-3 tracking-tight">RESOLUCIÓN DE ALCALDÍA N° ____-2026-MPH/A</h1>
+            </div>
+
+            <!-- RESOLUTION BODY -->
+            <div class="space-y-5 text-justify leading-relaxed text-[11pt] text-slate-900">
+
+                <p class="text-right">
+                    <strong>Ayacucho,</strong> {% now "d de FNE de Y" %}
+                </p>
+
+                <!-- VISTO -->
+                <p>
+                    <strong>VISTO:</strong> El Informe N° ____-2026-MPH/GDS sobre la Proclamación y Reconocimiento de Autoridades Electas en la Elección Municipal del Centro Poblado de <span class="hl-yellow">{{ datos.centro_poblado }}</span>, Distrito de <span class="hl-yellow">Distrito de {{ datos.distrito }}</span> – Huamanga; y,
+                </p>
+
+                <!-- CONSIDERANDO -->
+                <p>
+                    <strong>CONSIDERANDO:</strong>
+                </p>
+
+                <p class="pl-5">
+                    Que, de conformidad con lo dispuesto en el Artículo 194° de la Constitución Política del Perú, en concordancia con el Artículo II del Título Preliminar de la Ley N° 27972, Ley Orgánica de Municipalidades, las municipalidades son órganos de gobierno local que gozan de autonomía política, económica y administrativa en los asuntos de su competencia.
+                </p>
+
+                <p class="pl-5">
+                    Que, realizada la jornada electoral en el Centro Poblado de <span class="hl-yellow">{{ datos.centro_poblado }}</span>, Distrito de <span class="hl-yellow">{{ datos.distrito }}</span>, Provincia de Huamanga, y habiéndose concluido formalmente con el cómputo oficial de las actas de sufragio de conformidad a las normas rectoras del proceso electoral municipal 2026, la lista de candidatos presentada por la organización política <strong class="text-blue-950 uppercase">{{ datos.agrupacion_politica }}</strong> ha obtenido la mayoría de votos válidos emitidos.
+                </p>
+
+                <p class="pl-5">
+                    Que, habiéndose cumplido con todas las fases del proceso electoral sin mediar impugnaciones pendientes de resolución, corresponde emitir el acto administrativo formal de proclamación y reconocimiento legal de las autoridades electas para la conducción del Centro Poblado de <span class="hl-yellow">{{ datos.centro_poblado }}</span>, Distrito de <span class="hl-yellow">{{ datos.distrito }}</span>.
+                </p>
+
+                <p>
+                    Estando a las consideraciones expuestas y en uso de las atribuciones conferidas por el numeral 6) del Artículo 20° de la Ley N° 27972, Ley Orgánica de Municipalidades;
+                </p>
+
+                <!-- SE RESUELVE -->
+                <p class="font-black text-base uppercase text-slate-950 border-t border-slate-300 pt-3">
+                    SE RESUELVE:
+                </p>
+
+                <p class="pl-5">
+                    <strong>ARTÍCULO PRIMERO.- PROCLAMAR</strong> a la lista ganadora presentada por la organización política <strong class="text-blue-900 uppercase">{{ datos.agrupacion_politica }}</strong> en la Elección Municipal del Centro Poblado de <span class="hl-yellow">{{ datos.centro_poblado }}</span>, Distrito de <span class="hl-yellow">{{ datos.distrito }}</span>, Provincia de Huamanga, conformada por la nómina oficial de las siguientes autoridades electas:
+                </p>
+
+                <!-- AUTHORITIES TABLE LIST -->
+                <div class="my-5 p-5 bg-slate-50 border-2 border-slate-900 rounded-xl space-y-2.5">
+                    <p class="font-sans font-black uppercase text-[10pt] text-slate-900 border-b border-slate-300 pb-2 flex items-center justify-between">
+                        <span>NÓMINA OFICIAL DE AUTORIDADES ELECTAS (ALCALDE Y REGIDORES)</span>
+                        <span class="text-xs text-blue-800 font-mono font-bold">{{ datos.agrupacion_politica }}</span>
+                    </p>
+
+                    <div class="space-y-2 text-[10.5pt]">
+                        {% for auth in autoridades %}
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center py-1.5 border-b border-slate-200/80 last:border-0 gap-1">
+                            <div class="flex items-center space-x-2">
+                                <span class="font-bold text-blue-900 uppercase w-36 shrink-0">{{ auth.rol_raw }}:</span>
+                                <strong class="text-slate-950 font-black uppercase">{{ auth.nombre }}</strong>
+                            </div>
+                            <span class="font-mono font-bold text-slate-800 bg-white px-2.5 py-0.5 rounded border border-slate-300 shrink-0">DNI {{ auth.dni }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <p class="pl-5">
+                    <strong>ARTÍCULO SEGUNDO.- RECONOCER</strong> a las autoridades electas proclamadas en el Artículo Primero para ejercer el mandato legal municipal correspondiente en el Centro Poblado de <span class="hl-yellow">{{ datos.centro_poblado }}</span>, Distrito de <span class="hl-yellow">{{ datos.distrito }}</span>.
+                </p>
+
+                <p class="pl-5">
+                    <strong>ARTÍCULO TERCERO.- DISPONER</strong> la entrega oficial de las credenciales de acreditación a las autoridades proclamadas a través de la Gerencia de Desarrollo Social.
+                </p>
+
+                <p class="pl-5">
+                    <strong>ARTÍCULO CUARTO.- NOTIFICAR</strong> la presente Resolución de Alcaldía a las autoridades electas y a los órganos competentes de la Municipalidad Provincial de Huamanga para su estricto cumplimiento y fines de ley.
+                </p>
+
+                <div class="pt-12 text-center space-y-1">
+                    <p class="font-extrabold uppercase text-slate-900">REGÍSTRESE, COMUNÍQUESE, CÚMPLASE Y ARCHÍVESE.</p>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- SCRIPT TO DOWNLOAD AND CLOSE WINDOW -->
+    <script>
+    function confirmarYDescargar() {
+        window.location.href = "{% url 'descargar_resolucion_docx' consolidado.id %}";
+        setTimeout(() => {
+            window.close();
+        }, 800);
+    }
+    </script>
+</body>
+</html>

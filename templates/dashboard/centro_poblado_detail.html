@@ -1,0 +1,2128 @@
+{% extends 'base.html' %}
+{% block title %}{{ centro.nombre }} | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Territorio / Centro Poblado / {{ centro.nombre }} / Resultados y Actas{% endblock %}
+
+{% block content %}
+{% url 'pdf_selector:index' as pdf_selector_url %}
+<div x-data="{
+    isBloqueado: {% if centro.bloqueado %}true{% else %}false{% endif %},
+    showBloqueoErrorModal: false,
+    bloqueoErrors: [],
+    confirmEditWord: '',
+    motivoEdicion: '',
+    confirmDeleteWord: '',
+    motivoEliminacion: '',
+    actaCompletaModal: false,
+    deleteActaCompletaModal: false,
+    actaCompletaFileName: '',
+    pdfSelectorIframeOpen: false,
+    activePdfAction: 'mesa_add',
+    addActaPdfName: '',
+    addActaPdfFilename: '',
+    addActaPdfBase64: '',
+    editActaPdfName: '',
+    editActaPdfFilename: '',
+    editActaPdfBase64: '',
+    actaCompletaPdfName: '',
+    actaCompletaPdfFilename: '',
+    actaCompletaPdfBase64: '',
+    docModal: false,
+    editDocModal: false,
+    deleteDocModal: false,
+    selectedDoc: { id: '', nombre: '', tipo: 'OTRO', descripcion: '' },
+    addMesaVotes: { blancos: 0, nulos: 0, impugnados: 0 },
+    addMesaPartyVotes: {
+        {% for p in partidos %}
+        '{{ p.id }}': 0,
+        {% endfor %}
+    },
+    selectedMesaPartyVotes: {},
+    get addMesaValidVotes() {
+        return Object.values(this.addMesaPartyVotes).reduce((sum, val) => sum + (Number(val) || 0), 0);
+    },
+    get editMesaValidVotes() {
+        return Object.values(this.selectedMesaPartyVotes).reduce((sum, val) => sum + (Number(val) || 0), 0);
+    },
+
+    openPdfSelector(action) {
+        if (this.isBloqueado) return;
+        this.activePdfAction = action;
+        this.pdfSelectorIframeOpen = true;
+        this.$nextTick(() => {
+            if (this.$refs.pdfSelectorFrame) {
+                this.$refs.pdfSelectorFrame.src = '{{ pdf_selector_url }}?t=' + Date.now();
+            }
+        });
+    },
+
+    clearSelectedPdf(action) {
+        if (action === 'add' || action === 'mesa_add') {
+            this.addActaPdfName = '';
+            this.addActaPdfFilename = '';
+            this.addActaPdfBase64 = '';
+            if (this.$refs.addActaFileInput) this.$refs.addActaFileInput.value = '';
+        } else if (action === 'edit' || action === 'mesa_edit') {
+            this.editActaPdfName = '';
+            this.editActaPdfFilename = '';
+            this.editActaPdfBase64 = '';
+            if (this.$refs.editActaFileInput) this.$refs.editActaFileInput.value = '';
+        } else if (action === 'acta_completa') {
+            this.actaCompletaPdfName = '';
+            this.actaCompletaPdfFilename = '';
+            this.actaCompletaPdfBase64 = '';
+            if (this.$refs.actaCompletaFileInput) this.$refs.actaCompletaFileInput.value = '';
+        }
+    },
+
+    dataUrlToFile(dataUrl, filename) {
+        const parts = dataUrl.split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+        const bstr = atob(parts[1]);
+        let n = bstr.length;
+        const u8arr = new Uint8Array(n);
+        while (n--) {
+            u8arr[n] = bstr.charCodeAt(n);
+        }
+        return new File([u8arr], filename, { type: mime });
+    },
+
+    init() {
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'django-pdf-selected') {
+                const rawName = event.data.filename || 'documento_recortado.pdf';
+                const safeName = rawName.toLowerCase().endsWith('.pdf') ? rawName : (rawName + '.pdf');
+                const dataUrl = event.data.dataUrl || '';
+                let attachedViaFileInput = false;
+
+                if (dataUrl && typeof DataTransfer !== 'undefined') {
+                    try {
+                        const fileObj = this.dataUrlToFile(dataUrl, safeName);
+                        const dt = new DataTransfer();
+                        dt.items.add(fileObj);
+                        if (this.activePdfAction === 'mesa_add' && this.$refs.addActaFileInput) {
+                            this.$refs.addActaFileInput.files = dt.files;
+                            attachedViaFileInput = true;
+                        } else if (this.activePdfAction === 'mesa_edit' && this.$refs.editActaFileInput) {
+                            this.$refs.editActaFileInput.files = dt.files;
+                            attachedViaFileInput = true;
+                        } else if (this.activePdfAction === 'acta_completa' && this.$refs.actaCompletaFileInput) {
+                            this.$refs.actaCompletaFileInput.files = dt.files;
+                            attachedViaFileInput = true;
+                        }
+                    } catch (err) {
+                        console.warn('Fallback a base64 para adjuntar PDF:', err);
+                    }
+                }
+
+                if (this.activePdfAction === 'mesa_add' || this.activePdfAction === 'add') {
+                    this.addActaPdfName = safeName;
+                    this.addActaPdfFilename = safeName;
+                    this.addActaPdfBase64 = attachedViaFileInput ? '' : dataUrl;
+                } else if (this.activePdfAction === 'mesa_edit' || this.activePdfAction === 'edit') {
+                    this.editActaPdfName = safeName;
+                    this.editActaPdfFilename = safeName;
+                    this.editActaPdfBase64 = attachedViaFileInput ? '' : dataUrl;
+                } else if (this.activePdfAction === 'acta_completa') {
+                    this.actaCompletaPdfName = safeName;
+                    this.actaCompletaPdfFilename = safeName;
+                    this.actaCompletaPdfBase64 = attachedViaFileInput ? '' : dataUrl;
+                }
+                this.pdfSelectorIframeOpen = false;
+            } else if (event.data && event.data.type === 'close-pdf-iframe') {
+                this.pdfSelectorIframeOpen = false;
+            }
+        });
+    },
+
+    toggleBloqueo(event) {
+        let checked = event ? event.target.checked : !this.isBloqueado;
+        let formData = new FormData();
+        formData.append('action_toggle_bloqueo', '1');
+        formData.append('bloqueado', checked ? 'true' : 'false');
+        {% if proceso %}
+        formData.append('proceso_id', '{{ proceso.id }}');
+        {% endif %}
+        let csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+        fetch(window.location.href, {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        }).then(async res => {
+            let data = await res.json();
+            if (res.ok && data.status === 'success') {
+                this.isBloqueado = checked;
+            } else if (data.errors && data.errors.length) {
+                if (event && event.target) event.target.checked = !checked;
+                if (this.$refs.bloqueoToggle) this.$refs.bloqueoToggle.checked = !checked;
+                this.isBloqueado = !checked;
+                this.bloqueoErrors = data.errors;
+                this.showBloqueoErrorModal = true;
+            } else {
+                if (event && event.target) event.target.checked = !checked;
+                if (this.$refs.bloqueoToggle) this.$refs.bloqueoToggle.checked = !checked;
+                this.isBloqueado = !checked;
+            }
+        }).catch(err => {
+            if (event && event.target) event.target.checked = !checked;
+            if (this.$refs.bloqueoToggle) this.$refs.bloqueoToggle.checked = !checked;
+            this.isBloqueado = !checked;
+        });
+    },
+
+    submitAjaxForm(event) {
+        let form = event.target;
+        let formData = new FormData(form);
+        let csrfToken = form.querySelector('[name=csrfmiddlewaretoken]') ? form.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+        fetch(form.action || window.location.href, {
+            method: form.method || 'POST',
+            body: formData,
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        }).then(res => {
+            window.location.reload();
+        }).catch(err => {
+            form.submit();
+        });
+    },
+    registered: {% if padron_registrado %}true{% else %}false{% endif %},
+    registerModal: false,
+    editModal: false,
+
+    addPartidoModal: false,
+    editPartidoModal: false,
+    deletePartidoModal: false,
+    viewPartidoModal: false,
+
+    addMesaModal: false,
+    editMesaModal: false,
+    deleteMesaModal: false,
+
+    // Sub-modal state for candidate CRUD inside Party Modals
+    newSubModal: false,
+    editSubModal: false,
+
+    candidateForm: { cargo: 'Candidato a Alcalde', apellido_paterno: '', apellido_materno: '', nombres: '', dni: '' },
+    editingCandidateIndex: -1,
+
+    electoresHabiles: '{{ total_electores }}',
+    electoresVotaron: '{{ total_votos }}',
+    pdfPassword: 'Eleccion2026*',
+    pdfFileName: '',
+    expedienteFileName: '',
+    editExpedienteFileName: '',
+    logoFileName: '',
+    editLogoFileName: '',
+
+    integrantesList: [],
+    editIntegrantesList: [],
+
+    selectedPartido: { id: '', nombre: '', siglas: '' },
+    viewPartidoData: { id: '', nombre: '', siglas: '', alcalde: '', regidores: '', integrantes_json: [], expediente_pdf: '' },
+    selectedMesa: { id: '', numero_mesa: '', electores_habiles: 0, votos_validos: 0, votos_blancos: 0, votos_nulos: 0, votos_impugnados: 0, acta_pdf: '' },
+
+    // CANDIDATE METHODS FOR ADD PARTIDO MODAL
+    openAddCandidateNew() {
+        this.editingCandidateIndex = -1;
+        let defaultCargo = (this.integrantesList.length === 0) ? 'Candidato a Alcalde' : 'Regidor';
+        this.candidateForm = { cargo: defaultCargo, apellido_paterno: '', apellido_materno: '', nombres: '', dni: '' };
+        this.newSubModal = true;
+    },
+
+    openEditCandidateNew(index) {
+        this.editingCandidateIndex = index;
+        let item = this.integrantesList[index] || {};
+        this.candidateForm = {
+            cargo: item.cargo || 'Regidor',
+            apellido_paterno: item.apellido_paterno || '',
+            apellido_materno: item.apellido_materno || '',
+            nombres: item.nombres || '',
+            dni: item.dni || ''
+        };
+        this.newSubModal = true;
+    },
+
+    saveCandidateNew() {
+        if (!this.candidateForm.apellido_paterno || !this.candidateForm.nombres) {
+            alert('Ingrese el Apellido Paterno y Nombres del integrante.');
+            return;
+        }
+        let fullNombre = (this.candidateForm.apellido_paterno.trim() + ' ' + (this.candidateForm.apellido_materno || '').trim() + ' ' + this.candidateForm.nombres.trim()).trim();
+        let candidateObj = {
+            cargo: this.candidateForm.cargo,
+            apellido_paterno: this.candidateForm.apellido_paterno.trim(),
+            apellido_materno: (this.candidateForm.apellido_materno || '').trim(),
+            nombres: this.candidateForm.nombres.trim(),
+            nombres_apellidos: fullNombre,
+            dni: (this.candidateForm.dni || '').trim()
+        };
+
+        if (this.editingCandidateIndex >= 0) {
+            this.integrantesList[this.editingCandidateIndex] = candidateObj;
+        } else {
+            this.integrantesList.push(candidateObj);
+        }
+        this.newSubModal = false;
+    },
+
+    removeCandidateNew(index) {
+        this.integrantesList.splice(index, 1);
+    },
+
+    // CANDIDATE METHODS FOR EDIT PARTIDO MODAL
+    openAddCandidateEdit() {
+        this.editingCandidateIndex = -1;
+        let defaultCargo = (this.editIntegrantesList.length === 0) ? 'Candidato a Alcalde' : 'Regidor';
+        this.candidateForm = { cargo: defaultCargo, apellido_paterno: '', apellido_materno: '', nombres: '', dni: '' };
+        this.editSubModal = true;
+    },
+
+    openEditCandidateEdit(index) {
+        this.editingCandidateIndex = index;
+        let item = this.editIntegrantesList[index] || {};
+        this.candidateForm = {
+            cargo: item.cargo || 'Regidor',
+            apellido_paterno: item.apellido_paterno || '',
+            apellido_materno: item.apellido_materno || '',
+            nombres: item.nombres || '',
+            dni: item.dni || ''
+        };
+        this.editSubModal = true;
+    },
+
+    saveCandidateEdit() {
+        if (!this.candidateForm.apellido_paterno || !this.candidateForm.nombres) {
+            alert('Ingrese el Apellido Paterno y Nombres del integrante.');
+            return;
+        }
+        let fullNombre = (this.candidateForm.apellido_paterno.trim() + ' ' + (this.candidateForm.apellido_materno || '').trim() + ' ' + this.candidateForm.nombres.trim()).trim();
+        let candidateObj = {
+            cargo: this.candidateForm.cargo,
+            apellido_paterno: this.candidateForm.apellido_paterno.trim(),
+            apellido_materno: (this.candidateForm.apellido_materno || '').trim(),
+            nombres: this.candidateForm.nombres.trim(),
+            nombres_apellidos: fullNombre,
+            dni: (this.candidateForm.dni || '').trim()
+        };
+
+        if (this.editingCandidateIndex >= 0) {
+            this.editIntegrantesList[this.editingCandidateIndex] = candidateObj;
+        } else {
+            this.editIntegrantesList.push(candidateObj);
+        }
+        this.editSubModal = false;
+    },
+
+    removeCandidateEdit(index) {
+        this.editIntegrantesList.splice(index, 1);
+    },
+
+    openEditPartido(partidoId, nombre, siglas, jsonRaw) {
+        if (this.isBloqueado) return;
+        this.confirmEditWord = '';
+        this.motivoEdicion = '';
+        this.selectedPartido = { id: partidoId, nombre: nombre, siglas: siglas };
+        try {
+            this.editIntegrantesList = jsonRaw ? JSON.parse(jsonRaw) : [];
+        } catch(e) {
+            this.editIntegrantesList = [];
+        }
+        this.editPartidoModal = true;
+    },
+
+    openViewPartido(partidoId, nombre, siglas, alcalde, regidoresStr, integrantesJsonRaw, expedientePdf) {
+        let list = [];
+        try {
+            list = integrantesJsonRaw ? JSON.parse(integrantesJsonRaw) : [];
+        } catch(e) {
+            list = [];
+        }
+        this.viewPartidoData = {
+            id: partidoId,
+            nombre: nombre,
+            siglas: siglas,
+            alcalde: alcalde,
+            regidores: regidoresStr,
+            integrantes_json: list,
+            expediente_pdf: expedientePdf
+        };
+        this.viewPartidoModal = true;
+    },
+
+    openDeletePartido(partidoId, nombre) {
+        if (this.isBloqueado) return;
+        this.confirmDeleteWord = '';
+        this.motivoEliminacion = '';
+        this.selectedPartido = { id: partidoId, nombre: nombre };
+        this.deletePartidoModal = true;
+    },
+
+    openEditDoc(doc) {
+        if (this.isBloqueado) return;
+        this.confirmEditWord = '';
+        this.motivoEdicion = '';
+        this.selectedDoc = { ...doc };
+        this.editDocModal = true;
+    },
+
+    openDeleteDoc(doc) {
+        if (this.isBloqueado) return;
+        this.confirmDeleteWord = '';
+        this.motivoEliminacion = '';
+        this.selectedDoc = { ...doc };
+        this.deleteDocModal = true;
+    },
+
+    openAddMesa() {
+        if (this.isBloqueado) return;
+        this.addMesaVotes = { blancos: 0, nulos: 0, impugnados: 0 };
+        this.addMesaPartyVotes = {
+            {% for p in partidos %}
+            '{{ p.id }}': 0,
+            {% endfor %}
+        };
+        this.clearSelectedPdf('add');
+        this.addMesaModal = true;
+    },
+
+    openEditMesa(mesaObj) {
+        if (this.isBloqueado) return;
+        this.confirmEditWord = '';
+        this.motivoEdicion = '';
+        this.clearSelectedPdf('edit');
+        this.selectedMesa = { ...mesaObj };
+        this.selectedMesaPartyVotes = {
+            {% for p in partidos %}
+            '{{ p.id }}': Number(mesaObj.votos_partidos && mesaObj.votos_partidos['{{ p.id }}'] !== undefined ? mesaObj.votos_partidos['{{ p.id }}'] : 0),
+            {% endfor %}
+        };
+        this.editMesaModal = true;
+    },
+
+    openDeleteMesa(mesaObj) {
+        if (this.isBloqueado) return;
+        this.confirmDeleteWord = '';
+        this.motivoEliminacion = '';
+        this.selectedMesa = { ...mesaObj };
+        this.deleteMesaModal = true;
+    }
+}" class="space-y-6">
+
+    <!-- BARRA SUPERIOR: ESTADO DEL PROCESO Y FINALIZACIÓN (TOGGLE BLOQUEO) -->
+    <div class="bg-white border-2 border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div class="flex items-center space-x-3">
+            <span class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"
+                  :class="isBloqueado ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'">
+                <span x-text="isBloqueado ? '🔒' : '🔓'"></span>
+            </span>
+            <div>
+                <div class="flex items-center space-x-2">
+                    <span class="text-xs font-black uppercase tracking-wider"
+                          :class="isBloqueado ? 'text-amber-900' : 'text-emerald-900'">
+                        <span x-text="isBloqueado ? 'Proceso Electoral Finalizado (Contenido Bloqueado)' : 'Proceso Electoral En Edición (Abierto)'"></span>
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider"
+                          :class="isBloqueado ? 'bg-amber-200 text-amber-900' : 'bg-emerald-200 text-emerald-900'">
+                        <span x-text="isBloqueado ? 'BLOQUEADO' : 'EDITABLE'"></span>
+                    </span>
+                </div>
+                <p class="text-xs text-gray-500 mt-0.5">
+                    <span x-text="isBloqueado ? 'No se permiten registros, ediciones ni eliminaciones mientras el proceso esté finalizado.' : 'Se pueden registrar, modificar y eliminar mesas, actas y candidatos.'"></span>
+                </p>
+            </div>
+        </div>
+
+        <!-- Toggle Switch Control -->
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            {% if completion_errors %}
+            <button type="button"
+                    x-show="!isBloqueado"
+                    @click="bloqueoErrors = [{% for err in completion_errors %}'{{ err|escapejs }}'{% if not forloop.last %}, {% endif %}{% endfor %}]; showBloqueoErrorModal = true"
+                    class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center space-x-1.5 transition-colors cursor-pointer"
+                    title="Ver requisitos pendientes para finalizar el proceso">
+                <span>⚠️</span>
+                <span>{{ completion_errors|length }} requisito{{ completion_errors|length|pluralize:"s" }} pendiente{{ completion_errors|length|pluralize:"s" }}</span>
+            </button>
+            {% endif %}
+            <div class="flex items-center space-x-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                <span class="text-xs font-bold text-gray-700 select-none cursor-pointer" @click="$refs.bloqueoToggle.click()">
+                    <span x-text="isBloqueado ? '🔓 Desbloquear para Editar' : '🏁 Terminar Proceso Electoral'"></span>
+                </span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" x-ref="bloqueoToggle" :checked="isBloqueado" @change="toggleBloqueo($event)" class="sr-only peer">
+                    <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Header & Electores / PDF Verification Card -->
+    <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div>
+            <span class="text-xs bg-blue-100 text-blue-800 font-semibold px-2.5 py-1 rounded-full uppercase tracking-wider">{{ centro.distrito.provincia.departamento }} — {{ centro.distrito.provincia.nombre }} — {{ centro.distrito.nombre }}</span>
+            <div class="flex items-center space-x-3 mt-2">
+                <h1 class="text-2xl font-extrabold text-gray-900">{{ centro.nombre }}</h1>
+                <!-- Edit Icon in Header when registered -->
+                <button type="button" x-show="registered" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:text-blue-600 hover:bg-gray-100'" @click="if (!isBloqueado) { confirmEditWord = ''; motivoEdicion = ''; editModal = true; }" title="Editar datos del padrón electoral" class="text-gray-400 p-1.5 rounded-full transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                </button>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">Ubigeo: <span class="font-medium text-gray-700 font-mono">{% if centro.ubigeo %}{{ centro.ubigeo }}{% else %}--{% endif %}</span></p>
+        </div>
+
+        <!-- Contenedores de Padrón Electoral y Acta Electoral Completa General -->
+        <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+            
+            <!-- 1. PADRÓN ELECTORAL CARD -->
+            <div class="bg-emerald-50/90 border border-emerald-200 rounded-xl p-3.5 flex flex-col justify-between space-y-2.5 shadow-2xs min-w-[240px]">
+                <div class="flex items-center justify-between">
+                    <span class="font-black text-emerald-950 text-xs">Padrón Electoral</span>
+                    <span class="px-2 py-0.5 bg-emerald-200 text-emerald-950 rounded-full font-black text-[9px] uppercase tracking-wider">OFICIAL</span>
+                </div>
+                <div class="text-[11px] text-emerald-900 space-y-0.5">
+                    <p class="truncate font-semibold">
+                        📄 {% if centro.documento_padron %}{{ centro.documento_padron.nombre }}{% else %}Sin archivo adjunto{% endif %}
+                    </p>
+                    <p class="text-emerald-800">
+                        Hábiles: <strong class="font-extrabold text-emerald-950 font-mono" x-text="electoresHabiles"></strong> | Votaron: <strong class="font-extrabold text-emerald-950 font-mono" x-text="electoresVotaron"></strong>
+                    </p>
+                </div>
+                <div class="flex items-center space-x-1.5 pt-1 border-t border-emerald-200">
+                    {% if centro.documento_padron and centro.documento_padron.archivo %}
+                    <a href="{{ centro.documento_padron.archivo.url }}" target="_blank" class="flex-1 py-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>PDF Padrón</span>
+                    </a>
+                    {% else %}
+                    <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'" @click="if (!isBloqueado) registerModal = true" class="flex-1 py-1.5 px-2.5 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                        <span>+ Subir Padrón</span>
+                    </button>
+                    {% endif %}
+                    <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-100 cursor-pointer'" @click="if (!isBloqueado) { confirmEditWord = ''; motivoEdicion = ''; editModal = true; }" title="Editar Padrón de Electores" class="p-1.5 bg-white text-emerald-800 rounded-lg border border-emerald-300 transition-colors">
+                        ✏️
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. ACTA ELECTORAL COMPLETA / GENERAL CARD -->
+            <div class="bg-blue-50/90 border border-blue-200 rounded-xl p-3.5 flex flex-col justify-between space-y-2.5 shadow-2xs min-w-[240px]">
+                <div class="flex items-center justify-between">
+                    <span class="font-black text-blue-950 text-xs">Acta Electoral Completa</span>
+                    <span class="px-2 py-0.5 bg-blue-200 text-blue-950 rounded-full font-black text-[9px] uppercase tracking-wider">GENERAL CCPP</span>
+                </div>
+                <div class="text-[11px] text-blue-900 space-y-0.5">
+                    {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                    <p class="truncate font-semibold text-blue-950">
+                        📑 {{ centro.documento_acta_completa.nombre }}
+                    </p>
+                    <p class="text-blue-800 font-medium">Acta consolidada general del CCPP.</p>
+                    {% else %}
+                    <p class="text-blue-800 font-medium italic">Sin Acta Electoral General registrada.</p>
+                    <p class="text-[10px] text-blue-600">Adjunte el PDF escaneado completo.</p>
+                    {% endif %}
+                </div>
+                <div class="flex items-center space-x-1.5 pt-1 border-t border-blue-200">
+                    {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                    <a href="{{ centro.documento_acta_completa.archivo.url }}" target="_blank" class="flex-1 py-1.5 px-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Ver Acta General</span>
+                    </a>
+                    <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-100 cursor-pointer'" @click="if (!isBloqueado) actaCompletaModal = true" title="Actualizar Acta Completa" class="p-1.5 bg-white text-blue-800 rounded-lg border border-blue-300 transition-colors">
+                        ✏️
+                    </button>
+                    {% else %}
+                    <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'" @click="if (!isBloqueado) actaCompletaModal = true" class="flex-1 py-1.5 px-2.5 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                        <span>+ Subir Acta General</span>
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Summary Metrics Bar (1 sola línea horizontal responsive) -->
+    <div class="flex flex-row flex-nowrap items-stretch gap-2 sm:gap-3 overflow-x-auto custom-scrollbar pb-1.5 w-full">
+        <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-slate-700 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-slate-800 transition-all">
+            <p class="text-[9px] sm:text-[10px] font-black text-gray-400 uppercase tracking-wider whitespace-nowrap truncate">TOTAL DE VOTOS</p>
+            <p class="text-xl sm:text-2xl font-black text-gray-900 tracking-tight tabular-nums">{{ total_votos }}</p>
+            <span class="text-[9px] text-gray-400 block font-semibold whitespace-nowrap">Emitidos</span>
+        </div>
+        <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-emerald-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-emerald-600 transition-all">
+            <p class="text-[9px] sm:text-[10px] font-black text-emerald-600 uppercase tracking-wider whitespace-nowrap truncate">VOTOS VÁLIDOS</p>
+            <p class="text-xl sm:text-2xl font-black text-emerald-700 tracking-tight tabular-nums">{{ total_validos }}</p>
+            <span class="text-[9px] text-emerald-600 block font-semibold whitespace-nowrap">Suma Partidos</span>
+        </div>
+        <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-slate-400 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-slate-500 transition-all">
+            <p class="text-[9px] sm:text-[10px] font-black text-gray-500 uppercase tracking-wider whitespace-nowrap truncate">VOTOS BLANCOS</p>
+            <p class="text-xl sm:text-2xl font-black text-gray-800 tracking-tight tabular-nums">{{ total_blancos }}</p>
+            <span class="text-[9px] text-gray-400 block font-semibold whitespace-nowrap">Manual</span>
+        </div>
+        <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-rose-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-rose-600 transition-all">
+            <p class="text-[9px] sm:text-[10px] font-black text-rose-600 uppercase tracking-wider whitespace-nowrap truncate">VOTOS NULOS</p>
+            <p class="text-xl sm:text-2xl font-black text-rose-700 tracking-tight tabular-nums">{{ total_nulos }}</p>
+            <span class="text-[9px] text-rose-500 block font-semibold whitespace-nowrap">Manual</span>
+        </div>
+        <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-amber-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-amber-600 transition-all">
+            <p class="text-[9px] sm:text-[10px] font-black text-amber-600 uppercase tracking-wider whitespace-nowrap truncate">IMPUGNADOS</p>
+            <p class="text-xl sm:text-2xl font-black text-amber-700 tracking-tight tabular-nums">{{ total_impugnados }}</p>
+            <span class="text-[9px] text-amber-500 block font-semibold whitespace-nowrap">Manual</span>
+        </div>
+        <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-indigo-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-indigo-600 transition-all">
+            <p class="text-[9px] sm:text-[10px] font-black text-indigo-600 uppercase tracking-wider whitespace-nowrap truncate">PARTICIPACIÓN</p>
+            <p class="text-xl sm:text-2xl font-black text-indigo-800 tracking-tight tabular-nums">{{ pct_participacion }}%</p>
+            <span class="text-[9px] text-indigo-600 block font-semibold whitespace-nowrap">Emitidos / Hábiles</span>
+        </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN: Partidos Políticos y Ganador -->
+        <div class="lg:col-span-6 space-y-6">
+
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-900">Listas y Partidos Políticos</h2>
+                        <p class="text-xs text-gray-500">Cantidad de partidos políticos: <span class="font-bold text-gray-900">{{ partidos_resultados|length }}</span></p>
+                    </div>
+                    <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700'" @click="if (!isBloqueado) { integrantesList = []; addPartidoModal = true; }" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <span>+ Agregar partido político</span>
+                    </button>
+                </div>
+
+                <!-- Winner Banner -->
+                {% if ganador %}
+                <div class="rounded-lg p-4 border {% if gano_menos_50 %}bg-amber-50 border-amber-300 text-amber-900{% else %}bg-emerald-50 border-emerald-300 text-emerald-900{% endif %} flex items-center justify-between shadow-xs">
+                    <div class="space-y-1">
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded {% if gano_menos_50 %}bg-amber-200 text-amber-900{% else %}bg-emerald-200 text-emerald-900{% endif %}">
+                            {% if gano_menos_50 %}Ganador con < 50% (Mayoría simple / Segunda vuelta){% else %}Ganador Oficial de la Elección{% endif %}
+                        </span>
+                        <h3 class="text-base font-extrabold text-gray-900 mt-1">{{ ganador.partido.nombre }}</h3>
+                        <p class="text-xs font-medium">Votos: <strong class="underline">{{ ganador.votos }}</strong> ({{ ganador.porcentaje }}% del total válido)</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-full bg-white border border-gray-200 flex items-center justify-center text-xl shadow-xs shrink-0">
+                        👑
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Parties Result Cards -->
+                <div class="space-y-3 pt-1">
+                    {% for res in partidos_resultados %}
+                    <div class="border border-gray-200 rounded-lg p-4 bg-gray-50/50 flex flex-col space-y-2 hover:bg-gray-50 transition-colors">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-lg bg-blue-600 text-white border flex items-center justify-center font-bold text-xs uppercase shadow-xs shrink-0">
+                                    {{ res.partido.siglas|default:"LOGO" }}
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-gray-900">{{ res.partido.nombre }}</h4>
+                                    <p class="text-xs text-gray-500">Siglas: <span class="font-medium text-gray-700">{{ res.partido.siglas|default:"--" }}</span></p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3 shrink-0">
+                                <div class="text-right space-y-1">
+                                    <span class="text-sm font-bold text-gray-900">{{ res.votos }} votos</span>
+                                    <div class="flex items-center space-x-2 text-xs text-gray-500">
+                                        <div class="w-20 bg-gray-200 rounded-full h-2 overflow-hidden">
+                                            <div class="bg-blue-600 h-2 rounded-full" style="width: {{ res.porcentaje }}%"></div>
+                                        </div>
+                                        <span class="font-semibold">{{ res.porcentaje }}%</span>
+                                    </div>
+                                </div>
+                                <!-- ACTION BUTTONS FOR PARTIDO: VER INFORMACION, EDITAR, ELIMINAR -->
+                                <div class="flex items-center space-x-1 pl-2 border-l border-gray-200">
+                                    <button type="button" @click="openViewPartido('{{ res.partido.id }}', '{{ res.partido.nombre|escapejs }}', '{{ res.partido.siglas|default:''|escapejs }}', '{{ res.alcalde|default:''|escapejs }}', '{{ res.integrantes|join:', '|escapejs }}', '{{ res.integrantes_json|escapejs }}', '{{ res.expediente_pdf|default:''|escapejs }}')"
+                                            title="Ver información y candidatos del partido"
+                                            class="p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                        </svg>
+                                    </button>
+                                    <button type="button"
+                                            :disabled="isBloqueado"
+                                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50'"
+                                            @click="openEditPartido('{{ res.partido.id }}', '{{ res.partido.nombre|escapejs }}', '{{ res.partido.siglas|default:''|escapejs }}', '{{ res.integrantes_json|escapejs }}')"
+                                            title="Editar partido e integrantes"
+                                            class="p-1.5 rounded-lg transition-colors">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                                        </svg>
+                                    </button>
+                                    <button type="button"
+                                            :disabled="isBloqueado"
+                                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-400 hover:text-red-600 hover:bg-red-50'"
+                                            @click="openDeletePartido('{{ res.partido.id }}', '{{ res.partido.nombre|escapejs }}')"
+                                            title="Eliminar partido político"
+                                            class="p-1.5 rounded-lg transition-colors">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Integrantes / Candidatos de la lista -->
+                        <div class="border-t pt-2 text-xs text-gray-600 flex flex-col space-y-1 bg-white p-2.5 rounded border border-gray-100">
+                            <p><strong class="text-gray-800">Candidato a Alcalde:</strong> <span class="text-blue-700 font-bold">{{ res.alcalde|default:"Por definir" }}</span></p>
+                            {% if res.integrantes %}
+                            <p><strong class="text-gray-800">Regidores/Integrantes:</strong> <span class="text-gray-700 font-medium">{{ res.integrantes|join:", " }}</span></p>
+                            {% else %}
+                            <p class="text-gray-400 italic">Sin integrantes registrados en la lista.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="text-xs text-center text-gray-500 py-4">No hay partidos políticos registrados.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN: Mesas Electorales y Actas -->
+        <div class="lg:col-span-6 space-y-6">
+
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-900">Mesas Electorales y Actas</h2>
+                        <p class="text-xs text-gray-500">Cantidad de N° Mesas: <span class="font-bold text-gray-900">{{ mesas|length }}</span></p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                        <a href="{{ centro.documento_acta_completa.archivo.url }}" target="_blank" class="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded text-xs font-bold flex items-center space-x-1 shadow-xs transition-colors">
+                            <span>📄 Ver Acta General</span>
+                        </a>
+                        <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'" @click="actaCompletaModal = true" title="Actualizar Acta General" class="px-2 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors">
+                            ✏️
+                        </button>
+                        {% else %}
+                        <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'" @click="actaCompletaModal = true" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Acta General</span>
+                        </button>
+                        {% endif %}
+                        <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700'" @click="openAddMesa()" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Agregar mesa</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mesa Cards Grid -->
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    {% for mesa in mesas %}
+                    <div class="border border-gray-200 rounded-xl p-4 bg-white shadow-xs space-y-3 hover:shadow-md transition-shadow min-w-0">
+                        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
+                            <div class="flex items-center space-x-2">
+                                <h3 class="text-sm font-extrabold text-gray-900">Mesa N° {{ mesa.numero_mesa }}</h3>
+                                <div class="flex items-center space-x-1 border-l pl-2 border-gray-200">
+                                    <button type="button"
+                                            :disabled="isBloqueado"
+                                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50'"
+                                            @click="openEditMesa({ id: '{{ mesa.id }}', numero_mesa: '{{ mesa.numero_mesa|escapejs }}', electores_habiles: {{ mesa.electores_habiles }}, votos_validos: {{ mesa.votos_validos }}, votos_blancos: {{ mesa.votos_blancos }}, votos_nulos: {{ mesa.votos_nulos }}, votos_impugnados: {{ mesa.votos_impugnados }}, acta_pdf: '{% if mesa.acta and mesa.acta.documento_pdf %}{{ mesa.acta.documento_pdf.url|escapejs }}{% endif %}' })"
+                                            title="Editar mesa electoral"
+                                            class="p-1 rounded transition-colors">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                                        </svg>
+                                    </button>
+                                    <button type="button"
+                                            :disabled="isBloqueado"
+                                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-400 hover:text-red-600 hover:bg-red-50'"
+                                            @click="openDeleteMesa({ id: '{{ mesa.id }}', numero_mesa: '{{ mesa.numero_mesa|escapejs }}' })"
+                                            title="Eliminar mesa electoral"
+                                            class="p-1 rounded transition-colors">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <span class="text-xs text-gray-500 font-medium">Electores: <strong class="text-gray-800 font-mono">{{ mesa.electores_habiles }}</strong></span>
+                        </div>
+
+                        <!-- Breakdown Box: 3 Filas (2 filas de 2 respuestas + 1 fila final diseñada para Total de Votos) -->
+                        <div class="bg-slate-50/90 p-3 rounded-xl border border-slate-200/90 space-y-2.5 text-[11px]">
+                            <!-- Fila 1: VÁLIDOS | BLANCOS -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div class="bg-white p-2.5 rounded-lg border border-emerald-200/90 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                    <p class="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider">Votos Válidos</p>
+                                    <p class="text-base font-black text-emerald-900 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_validos }}</p>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                    <p class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Votos Blancos</p>
+                                    <p class="text-base font-black text-slate-800 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_blancos }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Fila 2: NULOS | IMPUGNADOS -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div class="bg-white p-2.5 rounded-lg border border-rose-200/90 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                    <p class="text-[10px] font-extrabold text-rose-600 uppercase tracking-wider">Votos Nulos</p>
+                                    <p class="text-base font-black text-rose-900 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_nulos }}</p>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-amber-200/90 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                    <p class="text-[10px] font-extrabold text-amber-600 uppercase tracking-wider">Impugnados</p>
+                                    <p class="text-base font-black text-amber-900 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_impugnados }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Fila 3: TOTAL DE VOTOS (Ancho completo, diseño destacado responsive) -->
+                            <div class="relative overflow-hidden bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-3 rounded-xl shadow-sm border border-blue-700/70 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                                <div class="flex items-center space-x-2.5 min-w-0">
+                                    <div class="w-8 h-8 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0 text-sm shadow-inner">
+                                        📊
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="text-[10px] font-black uppercase tracking-wider text-blue-100 leading-tight">Total de Votos</p>
+                                        <p class="text-[10px] text-blue-200/90 font-medium truncate">{{ mesa.pct_votaron }}% participación</p>
+                                    </div>
+                                </div>
+                                <div class="bg-white text-slate-900 px-3 py-1 rounded-lg shadow-xs border border-blue-200 flex items-center space-x-1 shrink-0">
+                                    <span class="text-base font-black font-mono tabular-nums leading-none">{{ mesa.total_votos }}</span>
+                                    <span class="text-[9px] font-bold text-slate-500 uppercase">votos</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Verification button -->
+                        <div class="pt-2 flex flex-wrap justify-between items-center gap-2 text-xs">
+                            <span class="text-gray-500 font-medium">Acta de Mesa:</span>
+                            {% if mesa.acta and mesa.acta.documento_pdf %}
+                            <a href="{{ mesa.acta.documento_pdf.url }}" target="_blank" class="inline-flex items-center text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-semibold shadow-xs transition-colors">
+                                <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                <span>Ver Acta Escaneada</span>
+                            </a>
+                            {% else %}
+                            <span class="inline-flex items-center text-[11px] bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg font-semibold">
+                                ⚠️ Pendiente de PDF
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="col-span-full py-4 text-center text-xs text-gray-500">
+                        No hay mesas electorales registradas para este centro poblado.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- DOCUMENTOS REGISTRADOS (BASE SECTION - GRID DE PEQUEÑOS CUADROS) -->
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-2">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-gray-900">Registros de Documentos y Archivos (Excel, Word, PDF, etc.)</h3>
+                        <p class="text-xs text-gray-500">Documentos adicionales o archivos adjuntos (Word, Excel, PDF, etc.) almacenados en el almacenamiento oficial.</p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-bold font-mono">{{ documentos_registrados|length }} archivos</span>
+                        <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'" @click="docModal = true" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Agregar documento</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 max-h-[450px] overflow-y-auto pr-1">
+                    {% for doc in documentos_registrados %}
+                    <div class="bg-white border border-gray-200 rounded-xl p-3.5 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-3 relative group">
+                        <div class="space-y-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex items-center space-x-2 min-w-0">
+                                    <div class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-800 font-bold flex items-center justify-center shrink-0 text-xs">
+                                        {% if '.pdf' in doc.archivo.name|lower %}📄
+                                        {% elif '.xls' in doc.archivo.name|lower or '.xlsx' in doc.archivo.name|lower %}📊
+                                        {% elif '.doc' in doc.archivo.name|lower or '.docx' in doc.archivo.name|lower %}📝
+                                        {% else %}📁{% endif %}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-gray-900 text-xs truncate" title="{{ doc.nombre }}">{{ doc.nombre }}</p>
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-slate-100 text-slate-700 uppercase">{{ doc.get_tipo_display }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            {% if doc.descripcion %}
+                            <p class="text-[11px] text-gray-600 line-clamp-2 bg-gray-50/70 p-2 rounded-lg border border-gray-100">
+                                <span class="font-semibold text-gray-700">Desc:</span> {{ doc.descripcion }}
+                            </p>
+                            {% else %}
+                            <p class="text-[10px] text-gray-400 italic">Sin descripción registrada.</p>
+                            {% endif %}
+                            <p class="text-[9px] text-gray-400 font-mono">Subido: {{ doc.fecha_creacion|date:"d/m/Y H:i" }}</p>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-2 border-t border-gray-100 gap-1.5">
+                            {% if doc.archivo %}
+                            <a href="{{ doc.archivo.url }}" target="_blank" class="flex-1 py-1 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[11px] flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                                <span>Ver</span>
+                            </a>
+                            {% endif %}
+                            <button type="button"
+                                    :disabled="isBloqueado"
+                                    :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-700 hover:text-blue-600 hover:bg-blue-50'"
+                                    @click="openEditDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', tipo: '{{ doc.tipo }}', descripcion: '{{ doc.descripcion|default:''|escapejs }}' })"
+                                    title="Editar documento"
+                                    class="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-bold text-[11px] transition-colors">
+                                ✏️
+                            </button>
+                            <button type="button"
+                                    :disabled="isBloqueado"
+                                    :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-red-600 hover:text-red-800 hover:bg-red-50'"
+                                    @click="openDeleteDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}' })"
+                                    title="Eliminar documento"
+                                    class="px-2 py-1 bg-red-50 border border-red-200 rounded-lg font-bold text-[11px] transition-colors">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="col-span-full py-6 text-center text-xs text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
+                        No hay documentos ni archivos adicionales registrados para este centro poblado.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- MODAL: Registrar Documento / Archivo (Excel, Word, PDF, etc.) -->
+    <div x-show="docModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="docModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Documento o Archivo</h3>
+                <button type="button" @click="docModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_registrar_documento" value="1">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Tipo de Documento *</label>
+                    <select name="tipo_documento" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs bg-white">
+                        <option value="OTRO">Otro Documento / Archivo</option>
+                        <option value="PADRON">Padrón Electoral</option>
+                        <option value="ACTA_COMPLETA">Acta Electoral Completa</option>
+                        <option value="EXPEDIENTE">Expediente de Lista</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Nombre / Título del Archivo *</label>
+                    <input type="text" name="nombre_documento" placeholder="Ej. Oficio de resultados, Padrón CCPP, etc." required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Descripción u Observaciones</label>
+                    <textarea name="descripcion" rows="2" placeholder="Detalles o descripción del documento..." class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs"></textarea>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Archivo (PDF, Excel, Word, Imagen, etc.) *</label>
+                    <input type="file" name="archivo_pdf" required class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400 mt-1">Se guardará automáticamente en la estructura de almacenamiento oficial (Cloudflare R2).</p>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="docModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">Guardar Documento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Editar Documento / Archivo -->
+    <div x-show="editDocModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="editDocModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Documento o Archivo</h3>
+                <button type="button" @click="editDocModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_editar_documento" value="1">
+                <input type="hidden" name="documento_id" x-model="selectedDoc.id">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Tipo de Documento *</label>
+                    <select name="tipo_documento" x-model="selectedDoc.tipo" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs bg-white">
+                        <option value="OTRO">Otro Documento / Archivo</option>
+                        <option value="PADRON">Padrón Electoral</option>
+                        <option value="ACTA_COMPLETA">Acta Electoral Completa</option>
+                        <option value="EXPEDIENTE">Expediente de Lista</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Nombre / Título del Archivo *</label>
+                    <input type="text" name="nombre_documento" x-model="selectedDoc.nombre" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Descripción u Observaciones</label>
+                    <textarea name="descripcion" x-model="selectedDoc.descripcion" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs"></textarea>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Actualizar Archivo (Opcional)</label>
+                    <input type="file" name="archivo_pdf" class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400 mt-1">Si selecciona un archivo nuevo, reemplazará al anterior.</p>
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editDocModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || isBloqueado"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-xs text-xs">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Eliminar Documento / Archivo -->
+    <div x-show="deleteDocModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="deleteDocModal = false" class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Eliminar Documento o Archivo</h3>
+                <button type="button" @click="deleteDocModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de eliminar el documento <strong class="font-bold text-gray-900" x-text="selectedDoc.nombre"></strong>?</p>
+            <form method="post" action="" class="space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_eliminar_documento" value="1">
+                <input type="hidden" name="documento_id" x-model="selectedDoc.id">
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deleteDocModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, eliminar documento
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 1: Registrar Padrón de Electores -->
+    <div x-show="registerModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-xs p-4">
+        <div @click.away="registerModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Padrón de Electores</h3>
+                <button type="button" @click="registerModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="registered = true" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_padron" value="1">
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Cantidad de electores hábiles</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresHabiles" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Suma automática de electores hábiles de todas las mesas del centro poblado.</p>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Electores que votaron</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresVotaron" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Total de votos registrados en las actas electorales.</p>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Archivo PDF del Padrón *</label>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-4 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20">
+                        <input type="file" name="pdf_file" accept=".pdf" required class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="pdfFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex flex-col items-center justify-center space-y-1">
+                            <template x-if="!pdfFileName">
+                                <div class="flex items-center space-x-2">
+                                    <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                    <span class="text-xs text-gray-600 font-medium">Haga clic aquí para seleccionar el PDF del padrón</span>
+                                </div>
+                            </template>
+                            <template x-if="pdfFileName">
+                                <div class="flex items-center space-x-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-md text-emerald-800">
+                                    <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <span class="text-xs font-bold truncate max-w-[260px]" x-text="pdfFileName"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Contraseña del documento PDF</label>
+                    <input type="text" name="pdf_password" x-model="pdfPassword" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono">
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="registerModal = false" class="px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium">Cancelar</button>
+                    <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs">Guardar Padrón</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Editar Padrón Electoral -->
+    <div x-show="editModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-xs p-4">
+        <div @click.away="editModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Padrón de Electores</h3>
+                <button type="button" @click="editModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_padron" value="1">
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Cantidad de electores hábiles</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresHabiles" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Suma automática de electores hábiles de todas las mesas del centro poblado.</p>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Electores que votaron</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresVotaron" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Total de votos registrados en las actas electorales.</p>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Actualizar archivo PDF del Padrón</label>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-4 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20">
+                        <input type="file" name="pdf_file" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="pdfFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex flex-col items-center justify-center space-y-1">
+                            <template x-if="!pdfFileName">
+                                <div class="flex items-center space-x-2">
+                                    <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                    <span class="text-xs text-gray-600 font-medium">Haga clic aquí para seleccionar el nuevo PDF</span>
+                                </div>
+                            </template>
+                            <template x-if="pdfFileName">
+                                <div class="flex items-center space-x-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-md text-emerald-800">
+                                    <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <span class="text-xs font-bold truncate max-w-[260px]" x-text="pdfFileName"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Contraseña del PDF</label>
+                    <input type="text" name="pdf_password" x-model="pdfPassword" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono">
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editModal = false" class="px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-4 py-1.5 text-white rounded-lg font-bold shadow-xs transition-all">
+                        Actualizar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Registrar Nuevo Partido Político -->
+    <div x-show="addPartidoModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="if (!newSubModal) addPartidoModal = false" class="bg-white rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto relative">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Partido Político</h3>
+                <button type="button" @click="addPartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            {% if not proceso %}
+            <div class="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1">
+                <p class="font-bold flex items-center">
+                    <svg class="w-4 h-4 mr-1 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    Proceso Electoral Requerido
+                </p>
+                <p>No se puede registrar un partido político porque no existe un proceso electoral registrado para este centro poblado. Registre primero el proceso electoral.</p>
+            </div>
+            <div class="pt-3 border-t flex justify-end">
+                <button type="button" @click="addPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cerrar</button>
+            </div>
+            {% else %}
+            <form method="post" action="{% url 'partidos_list' %}" enctype="multipart/form-data" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+                <input type="hidden" name="integrantes_json" :value="JSON.stringify(integrantesList)">
+
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 space-y-0.5">
+                    <p class="font-bold uppercase tracking-wider text-[10px] text-blue-600">Proceso Electoral Activo</p>
+                    <p class="font-semibold text-gray-900">{{ proceso.nombre }}</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Nombre del partido *</label>
+                        <input type="text" name="nombre" placeholder="Ej. Movimiento Regional Wari" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Siglas / Abreviatura</label>
+                        <input type="text" name="siglas" placeholder="Ej. MRW" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono uppercase text-xs">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Logo / Símbolo (Imagen)</label>
+                    <div class="relative border border-gray-300 hover:border-blue-500 rounded-lg p-2.5 text-center cursor-pointer transition-colors bg-gray-50/50">
+                        <input type="file" name="logo" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" @change="logoFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex items-center justify-center space-x-2">
+                            <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            <span class="text-xs text-gray-600 font-medium truncate" x-text="logoFileName || 'Seleccionar logo del partido (PNG / JPG)'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- INTEGRANTES DE LA LISTA -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">INTEGRANTES DE LA LISTA / CANDIDATOS</p>
+                        <button type="button" @click="openAddCandidateNew()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold flex items-center space-x-1 shadow-sm transition-colors shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Agregar integrante</span>
+                        </button>
+                    </div>
+
+                    <!-- Listed Candidates Table -->
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-gray-50/50 min-h-[60px]">
+                        <template x-if="integrantesList.length === 0">
+                            <div class="p-4 text-center">
+                                <p class="text-xs text-gray-400">No hay integrantes agregados a la lista.</p>
+                                <p class="text-[11px] text-emerald-600 font-semibold mt-1">Haga clic en "+ Agregar integrante" para abrir el formulario e ingresar candidatos.</p>
+                            </div>
+                        </template>
+                        <template x-if="integrantesList.length > 0">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                    <tr>
+                                        <th class="px-3 py-1.5">Cargo</th>
+                                        <th class="px-3 py-1.5">Apellidos y Nombres</th>
+                                        <th class="px-3 py-1.5">DNI</th>
+                                        <th class="px-3 py-1.5 text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 bg-white">
+                                    <template x-for="(item, index) in integrantesList" :key="index">
+                                        <tr>
+                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo"></td>
+                                            <td class="px-3 py-1.5 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
+                                            <td class="px-3 py-1.5 font-mono text-gray-600" x-text="item.dni || '--'"></td>
+                                            <td class="px-3 py-1.5 text-right space-x-2">
+                                                <button type="button" @click="openEditCandidateNew(index)" class="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded font-semibold text-[11px]" title="Editar integrante">
+                                                    ✏️ Editar
+                                                </button>
+                                                <button type="button" @click="removeCandidateNew(index)" class="px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 rounded font-semibold text-[11px]" title="Quitar integrante">
+                                                    &times; Quitar
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- EXPEDIENTE DE DOCUMENTOS DE LA LISTA -->
+                <div class="border-t pt-3 space-y-1.5">
+                    <label class="block font-semibold text-gray-700 uppercase">Expediente de Sustento de la Lista (Un solo PDF para todos)</label>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-3 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20">
+                        <input type="file" name="expediente_pdf" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="expedienteFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex items-center justify-center space-x-2">
+                            <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <span class="text-xs text-gray-600 font-medium truncate" x-text="expedienteFileName || 'Adjuntar archivo PDF del expediente de sustento unificado'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="addPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm text-xs">Guardar Partido e Integrantes</button>
+                </div>
+            </form>
+            {% endif %}
+
+            <!-- SUB-MODAL DENTRO DE REGISTRAR PARTIDO (INLINE OVERLAY) -->
+            <div x-show="newSubModal" x-cloak class="absolute inset-0 z-50 bg-gray-900/80 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
+                <div @click.away="newSubModal = false" class="bg-white rounded-xl w-full p-5 shadow-2xl space-y-4 border border-gray-200">
+                    <div class="flex justify-between items-center border-b pb-2">
+                        <h4 class="text-sm font-bold text-gray-900" x-text="editingCandidateIndex >= 0 ? 'Editar Integrante' : 'Agregar Integrante a la Lista'"></h4>
+                        <button type="button" @click="newSubModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+                    </div>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Cargo *</label>
+                            <select x-model="candidateForm.cargo" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-xs font-medium">
+                                <option value="Candidato a Alcalde">Candidato a Alcalde</option>
+                                <option value="Primer Regidor">Primer Regidor</option>
+                                <option value="Segundo Regidor">Segundo Regidor</option>
+                                <option value="Tercer Regidor">Tercer Regidor</option>
+                                <option value="Cuarto Regidor">Cuarto Regidor</option>
+                                <option value="Regidor">Regidor</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Paterno *</label>
+                                <input type="text" x-model="candidateForm.apellido_paterno" placeholder="Ej. Pérez" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Materno</label>
+                                <input type="text" x-model="candidateForm.apellido_materno" placeholder="Ej. Flores" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Nombres *</label>
+                                <input type="text" x-model="candidateForm.nombres" placeholder="Ej. Juan Carlos" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">DNI (Opcional)</label>
+                                <input type="text" x-model="candidateForm.dni" placeholder="Ej. 74839201" maxlength="8" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono text-xs">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t flex justify-end space-x-2">
+                            <button type="button" @click="newSubModal = false" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                            <button type="button" @click="saveCandidateNew()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">
+                                <span x-text="editingCandidateIndex >= 0 ? 'Guardar Cambios' : '+ Agregar a la Lista'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: Editar Partido Político -->
+    <div x-show="editPartidoModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="if (!editSubModal) editPartidoModal = false" class="bg-white rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto relative">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Partido Político</h3>
+                <button type="button" @click="editPartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <form method="post" :action="'/partidos/' + selectedPartido.id + '/editar/'" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+                <input type="hidden" name="integrantes_json" :value="JSON.stringify(editIntegrantesList)">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Nombre del partido *</label>
+                        <input type="text" name="nombre" x-model="selectedPartido.nombre" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Siglas / Abreviatura</label>
+                        <input type="text" name="siglas" x-model="selectedPartido.siglas" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono uppercase text-xs">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Logo / Símbolo (Imagen)</label>
+                    <div class="relative border border-gray-300 hover:border-blue-500 rounded-lg p-2.5 text-center cursor-pointer transition-colors bg-gray-50/50">
+                        <input type="file" name="logo" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" @change="editLogoFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex items-center justify-center space-x-2">
+                            <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            <span class="text-xs text-gray-600 font-medium truncate" x-text="editLogoFileName || 'Actualizar logo del partido (Opcional)'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- INTEGRANTES DE LA LISTA EN EDICIÓN -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">INTEGRANTES DE LA LISTA / CANDIDATOS</p>
+                        <button type="button" @click="openAddCandidateEdit()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold flex items-center space-x-1 shadow-sm transition-colors shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Agregar integrante</span>
+                        </button>
+                    </div>
+
+                    <!-- Listed Candidates Table -->
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-gray-50/50 min-h-[60px]">
+                        <template x-if="editIntegrantesList.length === 0">
+                            <div class="p-4 text-center">
+                                <p class="text-xs text-gray-400">No hay integrantes en esta lista.</p>
+                                <p class="text-[11px] text-emerald-600 font-semibold mt-1">Haga clic en "+ Agregar integrante" para agregar candidatos.</p>
+                            </div>
+                        </template>
+                        <template x-if="editIntegrantesList.length > 0">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                    <tr>
+                                        <th class="px-3 py-1.5">Cargo</th>
+                                        <th class="px-3 py-1.5">Apellidos y Nombres</th>
+                                        <th class="px-3 py-1.5">DNI</th>
+                                        <th class="px-3 py-1.5 text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 bg-white">
+                                    <template x-for="(item, index) in editIntegrantesList" :key="index">
+                                        <tr>
+                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo"></td>
+                                            <td class="px-3 py-1.5 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
+                                            <td class="px-3 py-1.5 font-mono text-gray-600" x-text="item.dni || '--'"></td>
+                                            <td class="px-3 py-1.5 text-right space-x-2">
+                                                <button type="button" @click="openEditCandidateEdit(index)" class="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded font-semibold text-[11px]" title="Editar integrante">
+                                                    ✏️ Editar
+                                                </button>
+                                                <button type="button" @click="removeCandidateEdit(index)" class="px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 rounded font-semibold text-[11px]" title="Quitar integrante">
+                                                    &times; Quitar
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- EXPEDIENTE DE DOCUMENTOS DE LA LISTA -->
+                <div class="border-t pt-3 space-y-1.5">
+                    <label class="block font-semibold text-gray-700 uppercase">Actualizar Expediente PDF de la Lista</label>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-3 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20">
+                        <input type="file" name="expediente_pdf" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="editExpedienteFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex items-center justify-center space-x-2">
+                            <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <span class="text-xs text-gray-600 font-medium truncate" x-text="editExpedienteFileName || 'Seleccionar nuevo expediente PDF (Opcional)'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Actualizar Partido
+                    </button>
+                </div>
+            </form>
+
+            <!-- SUB-MODAL DENTRO DE EDITAR PARTIDO (INLINE OVERLAY) -->
+            <div x-show="editSubModal" x-cloak class="absolute inset-0 z-50 bg-gray-900/80 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
+                <div @click.away="editSubModal = false" class="bg-white rounded-xl w-full p-5 shadow-2xl space-y-4 border border-gray-200">
+                    <div class="flex justify-between items-center border-b pb-2">
+                        <h4 class="text-sm font-bold text-gray-900" x-text="editingCandidateIndex >= 0 ? 'Editar Integrante' : 'Agregar Integrante a la Lista'"></h4>
+                        <button type="button" @click="editSubModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+                    </div>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Cargo *</label>
+                            <select x-model="candidateForm.cargo" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-xs font-medium">
+                                <option value="Candidato a Alcalde">Candidato a Alcalde</option>
+                                <option value="Primer Regidor">Primer Regidor</option>
+                                <option value="Segundo Regidor">Segundo Regidor</option>
+                                <option value="Tercer Regidor">Tercer Regidor</option>
+                                <option value="Cuarto Regidor">Cuarto Regidor</option>
+                                <option value="Regidor">Regidor</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Paterno *</label>
+                                <input type="text" x-model="candidateForm.apellido_paterno" placeholder="Ej. Pérez" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Materno</label>
+                                <input type="text" x-model="candidateForm.apellido_materno" placeholder="Ej. Flores" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Nombres *</label>
+                                <input type="text" x-model="candidateForm.nombres" placeholder="Ej. Juan Carlos" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">DNI (Opcional)</label>
+                                <input type="text" x-model="candidateForm.dni" placeholder="Ej. 74839201" maxlength="8" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono text-xs">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t flex justify-end space-x-2">
+                            <button type="button" @click="editSubModal = false" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                            <button type="button" @click="saveCandidateEdit()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">
+                                <span x-text="editingCandidateIndex >= 0 ? 'Guardar Cambios' : '+ Agregar a la Lista'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: Eliminar Partido Político -->
+    <div x-show="deletePartidoModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="deletePartidoModal = false" class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Retirar Partido Político</h3>
+                <button type="button" @click="deletePartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de retirar el partido político <strong class="font-bold text-gray-900" x-text="selectedPartido.nombre"></strong> y sus candidatos de este centro poblado?</p>
+            <form method="post" :action="'/partidos/' + selectedPartido.id + '/eliminar/'" class="space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deletePartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, retirar partido
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL VISTA / DETALLE DEL PARTIDO -->
+    <div x-show="viewPartidoModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="viewPartidoModal = false" class="bg-white rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <div class="flex items-center space-x-2">
+                    <span class="p-1.5 bg-emerald-100 text-emerald-800 rounded-lg font-bold text-xs uppercase" x-text="viewPartidoData.siglas || 'LOGO'"></span>
+                    <h3 class="text-base font-bold text-gray-900" x-text="viewPartidoData.nombre"></h3>
+                </div>
+                <button type="button" @click="viewPartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <!-- Información detallada -->
+            <div class="space-y-3 text-xs">
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-1">
+                    <p class="font-bold text-blue-900 text-xs">Candidato a Alcalde:</p>
+                    <p class="font-bold text-blue-700 text-sm" x-text="viewPartidoData.alcalde || 'Sin candidato a alcalde asignado'"></p>
+                </div>
+
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <div class="bg-gray-100 px-3 py-2 font-bold text-gray-700 uppercase text-[10px] tracking-wider">
+                        Lista completa de candidatos
+                    </div>
+                    <template x-if="viewPartidoData.integrantes_json.length === 0">
+                        <p class="text-xs text-gray-400 text-center py-4">No hay candidatos registrados en esta lista.</p>
+                    </template>
+                    <template x-if="viewPartidoData.integrantes_json.length > 0">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-50 text-gray-500 uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Cargo</th>
+                                    <th class="px-3 py-2">Apellidos y Nombres</th>
+                                    <th class="px-3 py-2">DNI</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200 bg-white">
+                                <template x-for="(item, idx) in viewPartidoData.integrantes_json" :key="idx">
+                                    <tr>
+                                        <td class="px-3 py-2 font-bold text-blue-700" x-text="item.cargo"></td>
+                                        <td class="px-3 py-2 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
+                                        <td class="px-3 py-2 font-mono text-gray-600" x-text="item.dni || '--'"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </template>
+                </div>
+
+                <template x-if="viewPartidoData.expediente_pdf">
+                    <div class="pt-2">
+                        <a :href="viewPartidoData.expediente_pdf" target="_blank" class="inline-flex items-center text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold shadow-xs">
+                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            <span>Descargar / Ver Expediente PDF de la Lista</span>
+                        </a>
+                    </div>
+                </template>
+            </div>
+
+            <div class="pt-3 border-t flex justify-end">
+                <button type="button" @click="viewPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 6: Registrar Nueva Mesa Electoral -->
+    <div x-show="addMesaModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="if (!pdfSelectorIframeOpen) addMesaModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Mesa Electoral</h3>
+                <button type="button" @click="addMesaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <form method="post" action="{% url 'mesa_create' %}" enctype="multipart/form-data" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+                <input type="hidden" name="proceso_id" value="{{ proceso.id }}">
+                <input type="hidden" name="acta_pdf_base64" :value="addActaPdfBase64">
+                <input type="hidden" name="acta_pdf_filename" :value="addActaPdfFilename">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Número / Código de Mesa *</label>
+                    <input type="text" name="numero_mesa" placeholder="Ej. 001" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Electores Hábiles en Mesa</label>
+                    <input type="number" name="electores_habiles" min="0" value="300" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                </div>
+
+                <!-- Votos por Partido Político (Inserción Individual) -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">VOTOS POR PARTIDO POLÍTICO (INSERCIÓN INDIVIDUAL)</p>
+                        <span class="text-[10px] text-gray-500 font-medium">Suma automática en Válidos</span>
+                    </div>
+                    <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {% for p in partidos %}
+                        <div class="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 gap-2">
+                            <div class="flex items-center space-x-2 min-w-0">
+                                {% if p.logo %}
+                                <img src="{{ p.logo.url }}" class="w-6 h-6 object-contain rounded shrink-0 bg-white border border-gray-200">
+                                {% else %}
+                                <div class="w-6 h-6 rounded bg-blue-100 text-blue-800 font-bold text-[10px] flex items-center justify-center shrink-0">{{ p.nombre|slice:":2"|upper }}</div>
+                                {% endif %}
+                                <div class="min-w-0">
+                                    <p class="font-bold text-gray-800 text-[11px] truncate">{{ p.nombre }}</p>
+                                    {% if p.siglas %}<p class="text-[9px] text-gray-500 font-medium">{{ p.siglas }}</p>{% endif %}
+                                </div>
+                            </div>
+                            <div class="w-24 shrink-0">
+                                <input type="number" name="votos_partido_{{ p.id }}" x-model.number="addMesaPartyVotes['{{ p.id }}']" min="0" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-900 text-right font-mono">
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="border-t pt-3 space-y-3">
+                    <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">RESULTADOS Y VOTOS EN ACTA</p>
+
+                    <!-- Fila 1: Válidos (Bloqueado / Auto-sumado) | Blancos -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                                <span>Votos Válidos <span class="text-[10px] font-normal text-emerald-700">(Auto-sumado)</span></span>
+                                <span class="text-[10px] text-gray-400">🔒 Bloqueado</span>
+                            </label>
+                            <input type="number" name="votos_validos" :value="addMesaValidVotes" readonly class="w-full px-3 py-2 border border-emerald-300 rounded-lg font-bold text-emerald-900 text-xs bg-emerald-50/80 cursor-not-allowed select-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Blancos</label>
+                            <input type="number" name="votos_blancos" x-model.number="addMesaVotes.blancos" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 2: Nulos | Impugnados -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Nulos</label>
+                            <input type="number" name="votos_nulos" x-model.number="addMesaVotes.nulos" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Impugnados</label>
+                            <input type="number" name="votos_impugnados" x-model.number="addMesaVotes.impugnados" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 3: Total Votos Emitidos (1 fila completa diseñada) -->
+                    <div class="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-3 rounded-xl shadow-xs border border-blue-700 flex flex-wrap items-center justify-between gap-2 px-4">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-sm">📊</span>
+                            <div>
+                                <span class="text-[11px] font-black uppercase tracking-wider block leading-tight">TOTAL VOTOS EN MESA</span>
+                                <span class="text-[10px] text-blue-200 font-medium">Suma automática de la mesa</span>
+                            </div>
+                        </div>
+                        <span class="text-base font-black font-mono tracking-tight bg-white text-slate-900 px-3 py-1 rounded-lg border border-blue-200 tabular-nums"
+                              x-text="(Number(addMesaValidVotes||0) + Number(addMesaVotes.blancos||0) + Number(addMesaVotes.nulos||0) + Number(addMesaVotes.impugnados||0))"></span>
+                    </div>
+                </div>
+
+                <!-- Acta Escaneada con PDF Selector -->
+                <div class="border-t pt-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-semibold text-gray-700 uppercase">Acta de Mesa (PDF)</label>
+                        <button type="button"
+                                @click="openPdfSelector('mesa_add')"
+                                class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shadow-xs transition-colors">
+                            <span>✂️</span>
+                            <span>Seleccionar con PDF Selector</span>
+                        </button>
+                    </div>
+
+                    <template x-if="addActaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900">
+                            <div class="min-w-0">
+                                <p class="font-bold text-[11px] truncate" x-text="'📄 ' + addActaPdfName"></p>
+                                <p class="text-[10px] text-emerald-700">Listo para guardar en la ruta oficial del acta de mesa.</p>
+                            </div>
+                            <button type="button" @click="clearSelectedPdf('add')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded font-bold text-[11px] shrink-0" title="Quitar archivo seleccionado">&times;</button>
+                        </div>
+                    </template>
+
+                    <input type="file"
+                           x-ref="addActaFileInput"
+                           name="acta_pdf"
+                           accept=".pdf,image/*"
+                           @change="addActaPdfName = $event.target.files[0] ? $event.target.files[0].name : ''; addActaPdfFilename = addActaPdfName; addActaPdfBase64 = ''"
+                           class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400">Puede recortar páginas usando <strong>PDF Selector</strong> o subir un archivo directo.</p>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="addMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm text-xs">Guardar Mesa</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 7: Editar Mesa Electoral -->
+    <div x-show="editMesaModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="if (!pdfSelectorIframeOpen) editMesaModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Mesa Electoral</h3>
+                <button type="button" @click="editMesaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <form method="post" :action="'/mesas/' + selectedMesa.id + '/editar/'" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="acta_pdf_base64" :value="editActaPdfBase64">
+                <input type="hidden" name="acta_pdf_filename" :value="editActaPdfFilename">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Número / Código de Mesa *</label>
+                    <input type="text" name="numero_mesa" x-model="selectedMesa.numero_mesa" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Electores Hábiles en Mesa</label>
+                    <input type="number" name="electores_habiles" x-model="selectedMesa.electores_habiles" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                </div>
+
+                <!-- Votos por Partido Político (Inserción Individual) -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">VOTOS POR PARTIDO POLÍTICO (INSERCIÓN INDIVIDUAL)</p>
+                        <span class="text-[10px] text-gray-500 font-medium">Suma automática en Válidos</span>
+                    </div>
+                    <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {% for p in partidos %}
+                        <div class="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 gap-2">
+                            <div class="flex items-center space-x-2 min-w-0">
+                                {% if p.logo %}
+                                <img src="{{ p.logo.url }}" class="w-6 h-6 object-contain rounded shrink-0 bg-white border border-gray-200">
+                                {% else %}
+                                <div class="w-6 h-6 rounded bg-blue-100 text-blue-800 font-bold text-[10px] flex items-center justify-center shrink-0">{{ p.nombre|slice:":2"|upper }}</div>
+                                {% endif %}
+                                <div class="min-w-0">
+                                    <p class="font-bold text-gray-800 text-[11px] truncate">{{ p.nombre }}</p>
+                                    {% if p.siglas %}<p class="text-[9px] text-gray-500 font-medium">{{ p.siglas }}</p>{% endif %}
+                                </div>
+                            </div>
+                            <div class="w-24 shrink-0">
+                                <input type="number" name="votos_partido_{{ p.id }}" x-model.number="selectedMesaPartyVotes['{{ p.id }}']" min="0" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-900 text-right font-mono">
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="border-t pt-3 space-y-3">
+                    <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">RESULTADOS Y VOTOS EN ACTA</p>
+
+                    <!-- Fila 1: Válidos (Bloqueado / Auto-sumado) | Blancos -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                                <span>Votos Válidos <span class="text-[10px] font-normal text-emerald-700">(Auto-sumado)</span></span>
+                                <span class="text-[10px] text-gray-400">🔒 Bloqueado</span>
+                            </label>
+                            <input type="number" name="votos_validos" :value="editMesaValidVotes" readonly class="w-full px-3 py-2 border border-emerald-300 rounded-lg font-bold text-emerald-900 text-xs bg-emerald-50/80 cursor-not-allowed select-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Blancos</label>
+                            <input type="number" name="votos_blancos" x-model.number="selectedMesa.votos_blancos" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 2: Nulos | Impugnados -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Nulos</label>
+                            <input type="number" name="votos_nulos" x-model.number="selectedMesa.votos_nulos" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Impugnados</label>
+                            <input type="number" name="votos_impugnados" x-model.number="selectedMesa.votos_impugnados" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 3: Total Votos Emitidos (1 fila completa diseñada) -->
+                    <div class="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-3 rounded-xl shadow-xs border border-blue-700 flex flex-wrap items-center justify-between gap-2 px-4">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-sm">📊</span>
+                            <div>
+                                <span class="text-[11px] font-black uppercase tracking-wider block leading-tight">TOTAL VOTOS EN MESA</span>
+                                <span class="text-[10px] text-blue-200 font-medium">Suma automática de la mesa</span>
+                            </div>
+                        </div>
+                        <span class="text-base font-black font-mono tracking-tight bg-white text-slate-900 px-3 py-1 rounded-lg border border-blue-200 tabular-nums"
+                              x-text="(Number(editMesaValidVotes||0) + Number(selectedMesa.votos_blancos||0) + Number(selectedMesa.votos_nulos||0) + Number(selectedMesa.votos_impugnados||0))"></span>
+                    </div>
+                </div>
+
+                <!-- Actualizar Acta Escaneada con PDF Selector -->
+                <div class="border-t pt-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-semibold text-gray-700 uppercase">Actualizar Acta de Mesa (PDF)</label>
+                        <button type="button"
+                                @click="openPdfSelector('mesa_edit')"
+                                class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shadow-xs transition-colors">
+                            <span>✂️</span>
+                            <span>Seleccionar con PDF Selector</span>
+                        </button>
+                    </div>
+
+                    <template x-if="selectedMesa.acta_pdf && !editActaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-1.5 text-[11px] text-blue-900">
+                            <span class="font-medium truncate">📎 Acta actual registrada</span>
+                            <a :href="selectedMesa.acta_pdf" target="_blank" class="font-bold text-blue-700 hover:underline shrink-0">Ver PDF actual</a>
+                        </div>
+                    </template>
+
+                    <template x-if="editActaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900">
+                            <div class="min-w-0">
+                                <p class="font-bold text-[11px] truncate" x-text="'📄 ' + editActaPdfName"></p>
+                                <p class="text-[10px] text-emerald-700">Reemplazará el PDF del acta en su ruta oficial.</p>
+                            </div>
+                            <button type="button" @click="clearSelectedPdf('edit')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded font-bold text-[11px] shrink-0" title="Quitar archivo seleccionado">&times;</button>
+                        </div>
+                    </template>
+
+                    <input type="file"
+                           x-ref="editActaFileInput"
+                           name="acta_pdf"
+                           accept=".pdf,image/*"
+                           @change="editActaPdfName = $event.target.files[0] ? $event.target.files[0].name : ''; editActaPdfFilename = editActaPdfName; editActaPdfBase64 = ''"
+                           class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Actualizar Mesa
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 8: Eliminar Mesa Electoral -->
+    <div x-show="deleteMesaModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="deleteMesaModal = false" class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Eliminar Mesa Electoral</h3>
+                <button type="button" @click="deleteMesaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de eliminar la Mesa N° <strong class="font-bold text-gray-900" x-text="selectedMesa.numero_mesa"></strong> de este centro poblado?</p>
+            <form method="post" :action="'/mesas/' + selectedMesa.id + '/eliminar/'" class="space-y-3 text-xs">
+                {% csrf_token %}
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deleteMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, eliminar mesa
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 9: Notificación de Requisitos Faltantes antes de Bloquear / Terminar Proceso -->
+    <div x-show="showBloqueoErrorModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="showBloqueoErrorModal = false" class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 border-2 border-amber-300">
+            <div class="flex items-start justify-between border-b border-amber-100 pb-3">
+                <div class="flex items-center space-x-3">
+                    <span class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-xl shrink-0">⚠️</span>
+                    <div>
+                        <h3 class="text-base font-extrabold text-gray-900">Requisitos pendientes antes de finalizar</h3>
+                        <p class="text-xs text-gray-500">Complete los siguientes puntos para poder bloquear el contenido del centro poblado:</p>
+                    </div>
+                </div>
+                <button type="button" @click="showBloqueoErrorModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <div class="max-h-72 overflow-y-auto space-y-2 pr-1">
+                <template x-for="(err, idx) in bloqueoErrors" :key="idx">
+                    <div class="flex items-start space-x-2.5 p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-950">
+                        <span class="w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5" x-text="idx + 1"></span>
+                        <span class="font-semibold leading-relaxed" x-text="err"></span>
+                    </div>
+                </template>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600">
+                <strong class="text-slate-800">Recuerde:</strong> Se requiere al menos 1 candidato, 1 mesa con su PDF de acta, el PDF del Padrón de Electores y cada partido político con 1 Alcalde + mínimo 2 Regidores.
+            </div>
+
+            <div class="pt-2 border-t flex justify-end">
+                <button type="button" @click="showBloqueoErrorModal = false" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors">Entendido</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 10: Subir / Actualizar Acta Electoral Completa -->
+    <div x-show="actaCompletaModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="actaCompletaModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Acta Electoral Completa (CCPP)</h3>
+                <button type="button" @click="actaCompletaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_acta_completa" value="1">
+                <input type="hidden" name="acta_completa_pdf_base64" :value="actaCompletaPdfBase64">
+                <input type="hidden" name="acta_completa_pdf_filename" :value="actaCompletaPdfFilename">
+
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <label class="font-semibold text-gray-700 uppercase">Archivo PDF del Acta General *</label>
+                        <button type="button"
+                                @click="openPdfSelector('acta_completa')"
+                                class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shadow-xs transition-colors">
+                            <span>✂️</span>
+                            <span>Seleccionar con PDF Selector</span>
+                        </button>
+                    </div>
+
+                    <template x-if="actaCompletaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900 mb-2">
+                            <div class="min-w-0">
+                                <p class="font-bold text-[11px] truncate" x-text="'📄 ' + actaCompletaPdfName"></p>
+                                <p class="text-[10px] text-emerald-700">Listo para adjuntar.</p>
+                            </div>
+                            <button type="button" @click="clearSelectedPdf('acta_completa')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded font-bold text-[11px] shrink-0" title="Quitar archivo seleccionado">&times;</button>
+                        </div>
+                    </template>
+
+                    <input type="file"
+                           x-ref="actaCompletaFileInput"
+                           name="acta_completa_pdf"
+                           accept=".pdf,image/*"
+                           @change="actaCompletaPdfName = $event.target.files[0] ? $event.target.files[0].name : ''; actaCompletaPdfFilename = actaCompletaPdfName; actaCompletaPdfBase64 = ''"
+                           class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400 mt-1">Puede recortar páginas usando <strong>PDF Selector</strong> o subir un archivo directo.</p>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="actaCompletaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">Guardar Acta General</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 11: PDF Selector (PyMuPDF) Iframe Modal -->
+    <div x-show="pdfSelectorIframeOpen" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/75 backdrop-blur-xs p-3 sm:p-6">
+        <div class="bg-white rounded-2xl w-full max-w-5xl h-[88vh] shadow-2xl flex flex-col overflow-hidden border border-slate-300">
+            <div class="flex items-center justify-between px-4 py-3 bg-slate-900 text-white shrink-0">
+                <div class="flex items-center space-x-2">
+                    <span class="text-base">✂️</span>
+                    <div>
+                        <h3 class="text-sm font-extrabold">Selector de Páginas PDF (PyMuPDF)</h3>
+                        <p class="text-[11px] text-slate-300">Seleccione las páginas del acta de mesa y presione aceptar para adjuntarlo automáticamente.</p>
+                    </div>
+                </div>
+                <button type="button" @click="pdfSelectorIframeOpen = false" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition-colors">&times;</button>
+            </div>
+            <iframe x-ref="pdfSelectorFrame" src="{% url 'pdf_selector:index' %}" class="w-full flex-1 border-0 bg-slate-50"></iframe>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "scripts": {
+    "build:css": "npx @tailwindcss/cli -i ./theme/static/static_src/input.css -o ./theme/static/theme/css/app.css --minify",
+    "build:js": "esbuild ./theme/static/static_src/main.js --bundle --minify --outfile=./theme/static/theme/js/app.js",
+    "build": "npm run build:css && npm run build:js"
+  },
+  "dependencies": {
+    "alpinejs": "^3.14.9"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0",
+    "esbuild": "^0.25.0"
+  }
+}

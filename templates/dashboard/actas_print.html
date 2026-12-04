@@ -1,0 +1,299 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* APA 7 LANDSCAPE A4 PAGE SETUP WITH EXACT 1-INCH (25.4mm) MARGINS */
+        @page {
+            size: A4 landscape;
+            margin: 25.4mm 25.4mm 25.4mm 25.4mm;
+
+            @top-right {
+                content: "PÁGINA " counter(page) " DE " counter(pages);
+                font-family: Calibri, Arial, sans-serif;
+                font-size: 11pt;
+                font-weight: normal;
+                color: #000000;
+            }
+            @bottom-center {
+                content: "";
+            }
+        }
+
+        *, *:before, *:after {
+            box-sizing: border-box;
+        }
+
+        body, html {
+            background-color: #f8fafc;
+            color: #000000;
+            font-family: Calibri, Arial, sans-serif !important;
+            font-size: 11pt !important;
+            line-height: 1.5;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Screen View Styles */
+        .apa-document-container {
+            width: 297mm;
+            min-height: 210mm;
+            padding: 25.4mm;
+            margin: 20px auto;
+            background: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            box-sizing: border-box;
+            position: relative;
+        }
+
+        /* Floating Action Controls Bar for Screen View */
+        .print-controls-bar {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 9999;
+            display: flex;
+            gap: 10px;
+            background: rgba(15, 23, 42, 0.9);
+            padding: 8px 14px;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(4px);
+        }
+
+        /* OFFICIAL APA 7 FORMATTING */
+        .apa-header-line {
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 8px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+        .apa-institution-name {
+            font-size: 12pt;
+            font-weight: bold;
+            color: #0f172a;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin: 0;
+        }
+        .apa-sub-department {
+            font-size: 10pt;
+            font-weight: bold;
+            color: #475569;
+            margin: 2px 0 0 0;
+        }
+        .apa-document-title {
+            font-size: 13pt;
+            font-weight: bold;
+            color: #020617;
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+        .apa-meta-block {
+            font-size: 9.5pt;
+            color: #334155;
+            text-align: right;
+            line-height: 1.3;
+        }
+
+        .apa-abstract-box {
+            background-color: #f8fafc;
+            border-left: 4px solid #0284c7;
+            padding: 8px 12px;
+            margin-bottom: 16px;
+            font-size: 9.5pt;
+            color: #334155;
+            border-radius: 0 6px 6px 0;
+        }
+
+        /* APA 7 TABLES: NO VERTICAL LINES, THICK TOP/BOTTOM LINES, THIN HEADER BOTTOM */
+        .apa-official-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10pt;
+            margin-top: 8px;
+            margin-bottom: 12px;
+        }
+        .apa-official-table th,
+        .apa-official-table td {
+            border-left: none !important;
+            border-right: none !important;
+            padding: 6px 8px;
+            vertical-align: middle;
+        }
+        .apa-official-table thead tr {
+            border-top: 2px solid #000000 !important;
+            border-bottom: 1px solid #000000 !important;
+            background-color: #f1f5f9;
+        }
+        .apa-official-table tbody tr {
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .apa-official-table tbody tr:last-child {
+            border-bottom: 2px solid #000000 !important;
+        }
+
+        .apa-table-caption {
+            font-size: 11pt;
+            font-weight: bold;
+            font-style: italic;
+            margin-bottom: 6px;
+            display: block;
+            color: #0f172a;
+        }
+
+        .apa-footnote {
+            font-size: 8.5pt;
+            color: #475569;
+            margin-top: 10px;
+            line-height: 1.4;
+        }
+
+        /* PRINT MEDIA ENGINE OVERRIDES */
+        @media print {
+            html, body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+            }
+            .no-print, .print-controls-bar {
+                display: none !important;
+            }
+            .apa-document-container {
+                width: 100% !important;
+                min-height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            .apa-official-table tr {
+                page-break-inside: avoid !important;
+            }
+        }
+    </style>
+</head>
+<body class="py-6">
+
+    <!-- Floating Action Controls Bar for Screen View -->
+    <div class="print-controls-bar no-print">
+        <button type="button" onclick="window.print()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-extrabold flex items-center gap-2 shadow-md transition-colors cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 00-2-2H9a2 2 0 00-2 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            <span>🖨️ Imprimir / Guardar como PDF (Ctrl+P)</span>
+        </button>
+
+        <button type="button" onclick="window.close()" class="px-3.5 py-2 bg-slate-700 hover:bg-slate-800 text-slate-200 rounded-lg text-xs font-bold transition-colors cursor-pointer">
+            &times; Cerrar
+        </button>
+    </div>
+
+    <!-- MAIN APA 7 REPORT CONTAINER -->
+    <div id="reporte-documento-apa7" class="apa-document-container bg-white rounded-xl shadow-xl print:shadow-none">
+
+        <!-- HEADER BLOCK -->
+        <div class="apa-header-line">
+            <div>
+                <p class="apa-institution-name">MUNICIPALIDAD PROVINCIAL DE HUAMANGA</p>
+                <p class="apa-sub-department">Gerencia de Desarrollo Social — Control Electoral 2026</p>
+                <h1 class="apa-document-title">REPORTE CONSOLIDADO DE RESULTADOS ELECTORALES Y ACTAS DE SUFRAGIO</h1>
+            </div>
+            <div class="apa-meta-block">
+                <p><strong>Fecha de Emisión:</strong> {{ fecha_impresion|date:"d/m/Y H:i" }}</p>
+                <p><strong>Proceso:</strong> {{ proceso_selected.nombre|default:"Elecciones 2026" }}</p>
+                <p><strong>Total Registros:</strong> {{ total_count }}</p>
+            </div>
+        </div>
+
+        <!-- ABSTRACT / DOCUMENT DESCRIPTION -->
+        <div class="apa-abstract-box">
+            <strong>Descripción del Documento:</strong> El presente informe oficial constituye la consolidación técnica y estadística de los resultados electorales por centro poblado y distrito en la provincia de Huamanga. Registra la información certificada de electores hábiles, porcentaje de participación ciudadana, votos válidos, blancos, nulos, impugnados y las organizaciones políticas ganadoras en el proceso electoral 2026.
+        </div>
+
+        <!-- TABLE IDENTIFICATION (APA 7 STYLE) -->
+        <span class="apa-table-caption">Consolidado General de Resultados Electorales por Centro Poblado y Distrito</span>
+
+        <!-- OFFICIAL APA 7 DATA TABLE (DYNAMIC DENSE PRINT FIT) -->
+        <table class="apa-official-table">
+            <thead>
+                <tr>
+                    <th style="width: 12%;">DISTRITO</th>
+                    <th style="width: 20%;">CENTRO POBLADO</th>
+                    <th style="width: 26%;">PARTIDO GANADOR</th>
+                    <th style="width: 10%; text-align: center;">ELECTORES (TOTAL)</th>
+                    <th style="width: 8%; text-align: center;">VOTOS VÁLIDOS</th>
+                    <th style="width: 6%; text-align: center;">BLANCOS</th>
+                    <th style="width: 6%; text-align: center;">IMPUGNADOS</th>
+                    <th style="width: 6%; text-align: center;">NULOS</th>
+                    <th style="width: 6%; text-align: center;">TOTAL VOTO</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in all_items %}
+                <tr>
+                    <td style="font-weight: 600;">{{ item.distrito }}</td>
+                    <td>
+                        <strong style="color: #0f172a;">📍 {{ item.centro.nombre }}</strong>
+                        {% if item.centro.ubigeo %}<br><span style="font-size: 8.5pt; color: #475569;">Ubigeo: {{ item.centro.ubigeo }}</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if item.ganador %}
+                        <strong style="color: #020617;">{{ item.ganador.nombre }}</strong>{% if item.ganador.siglas %} <span style="color: #475569;">({{ item.ganador.siglas }})</span>{% endif %}<br>
+                        <span style="color: #1d4ed8; font-size: 9pt; font-weight: bold;">🏆 {{ item.ganador.votos }} votos ({{ item.ganador.porcentaje }}%)</span>
+                        {% else %}
+                        <span style="color: #94a3b8; font-style: italic;">-- Sin datos --</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align: center;">
+                        <strong style="color: #0f172a;">{{ item.electores_total }}</strong><br>
+                        <span style="font-size: 8.5pt; font-weight: bold; color: {% if item.participacion_mayor_50 %}#047857{% else %}#b45309{% endif %};">
+                            {{ item.pct_participacion }}% {% if item.participacion_mayor_50 %}(>50%){% else %}(<50%){% endif %}
+                        </span>
+                    </td>
+                    <td style="text-align: center;">
+                        <strong style="color: #047857;">{{ item.votos_validos }}</strong><br>
+                        <span style="font-size: 8.5pt; color: #059669; font-weight: bold;">{{ item.pct_validos }}%</span>
+                    </td>
+                    <td style="text-align: center;">
+                        <strong style="color: #334155;">{{ item.votos_blancos }}</strong><br>
+                        <span style="font-size: 8.5pt; color: #d97706; font-weight: bold;">{{ item.pct_blancos }}%</span>
+                    </td>
+                    <td style="text-align: center;">
+                        <strong style="color: #7e22ce;">{{ item.votos_impugnados }}</strong><br>
+                        <span style="font-size: 8.5pt; color: #9333ea; font-weight: bold;">{{ item.pct_impugnados }}%</span>
+                    </td>
+                    <td style="text-align: center;">
+                        <strong style="color: #b91c1c;">{{ item.votos_nulos }}</strong><br>
+                        <span style="font-size: 8.5pt; color: #dc2626; font-weight: bold;">{{ item.pct_nulos }}%</span>
+                    </td>
+                    <td style="text-align: center;">
+                        <strong style="color: #020617;">{{ item.total_votos }}</strong><br>
+                        <span style="font-size: 8.5pt; color: #475569; font-weight: bold;">100%</span>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" style="text-align: center; padding: 20px; color: #64748b;">No hay registros de actas consolidadas para los filtros seleccionados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- APA 7 FOOTNOTE NOTE -->
+        <div class="apa-footnote">
+            <p><span style="font-style: italic; font-weight: bold;">Nota</span>. Datos procesados y consolidados automáticamente por el Sistema de Control Electoral 2026 de la Municipalidad Provincial de Huamanga. Los porcentajes de participación y de votación por categoría están calculados en relación al total de electores y votos emitidos por centro poblado.</p>
+        </div>
+
+    </div>
+
+</body>
+</html>

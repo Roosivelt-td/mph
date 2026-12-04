@@ -1,0 +1,97 @@
+<div class="overflow-x-auto w-full custom-scrollbar pb-1.5">
+    <table class="min-w-[900px] w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
+        <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold">
+            <tr>
+                <th class="px-6 py-4 text-left">Candidato / Integrante</th>
+                <th class="px-6 py-4 text-left">Cargo</th>
+                <th class="px-6 py-4 text-left">Partido Político</th>
+                <th class="px-6 py-4 text-left">Ubicación (Centro Poblado)</th>
+                <th class="px-6 py-4 text-left">Proceso Electoral</th>
+                <th class="px-6 py-4 text-center">Expediente PDF</th>
+                <th class="px-6 py-4 text-right">Acción</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+            {% for integrante in page_obj %}
+            <tr class="hover:bg-gray-50/70 transition-colors">
+                <td class="px-6 py-4">
+                    <p class="font-bold text-gray-900 text-sm">{{ integrante.nombres_apellidos }}</p>
+                    <p class="text-[11px] text-gray-500 font-mono">DNI: <strong class="text-gray-700">{{ integrante.dni|default:"-- No registrado --" }}</strong></p>
+                </td>
+                <td class="px-6 py-4">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full font-bold text-[11px] {% if integrante.cargo == 'Candidato a Alcalde' %}bg-purple-100 text-purple-800 border border-purple-200{% else %}bg-blue-50 text-blue-700 border border-blue-200{% endif %}">
+                        {{ integrante.cargo }}
+                    </span>
+                </td>
+                <td class="px-6 py-4 font-semibold text-gray-800">
+                    {{ integrante.partido.nombre }}
+                    {% if integrante.partido.siglas %}<span class="text-gray-500 font-mono text-[10px]">({{ integrante.partido.siglas }})</span>{% endif %}
+                </td>
+                <td class="px-6 py-4 text-gray-600 font-medium">
+                    {% if integrante.centro_poblado %}
+                    📍 {{ integrante.centro_poblado.nombre }} <span class="text-[10px] text-gray-400">({{ integrante.centro_poblado.distrito.nombre }})</span>
+                    {% else %}
+                    <span class="text-gray-400">-- Nivel Distrital / General --</span>
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 text-gray-600 font-medium">
+                    {{ integrante.proceso.nombre|default:"--" }}
+                </td>
+                <td class="px-6 py-4 text-center">
+                    {% if integrante.expediente_pdf %}
+                    <a href="{{ integrante.expediente_pdf.url }}" target="_blank" class="inline-flex items-center text-[11px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1 rounded-md font-bold border border-blue-200 shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5 mr-1 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Ver PDF</span>
+                    </a>
+                    {% else %}
+                    <span class="text-gray-400 text-[11px]">Sin archivo</span>
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 text-right">
+                    <button type="button" @click="selectedIntegrante = { id: '{{ integrante.id }}', nombres_apellidos: '{{ integrante.nombres_apellidos|escapejs }}', cargo: '{{ integrante.cargo|escapejs }}', dni: '{{ integrante.dni|default:''|escapejs }}', partido_nombre: '{{ integrante.partido.nombre|escapejs }}', partido_siglas: '{{ integrante.partido.siglas|default:''|escapejs }}', centro_nombre: '{{ integrante.centro_poblado.nombre|default:''|escapejs }}', distrito_nombre: '{{ integrante.centro_poblado.distrito.nombre|default:''|escapejs }}', proceso_nombre: '{{ integrante.proceso.nombre|default:''|escapejs }}', expediente_url: '{% if integrante.expediente_pdf %}{{ integrante.expediente_pdf.url }}{% endif %}' }; viewModal = true" class="inline-flex items-center justify-center p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer" title="Ver detalle del integrante">
+                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                        </svg>
+                    </button>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" class="px-6 py-12 text-center text-gray-500 space-y-2">
+                    <svg class="w-12 h-12 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                    </svg>
+                    <p class="font-medium text-gray-500 text-sm">No hay integrantes o candidatos registrados para los filtros seleccionados.</p>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination -->
+{% if page_obj.has_other_pages %}
+<div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+    <div>
+        Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> resultados
+    </div>
+    <div class="flex items-center space-x-1">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+        {% endif %}
+
+        {% for p_num in page_obj.paginator.page_range %}
+            {% if p_num == page_obj.number %}
+            <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+            {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+            <a href="?page={{ p_num }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

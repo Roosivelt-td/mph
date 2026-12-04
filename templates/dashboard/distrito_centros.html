@@ -1,0 +1,418 @@
+{% extends 'base.html' %}
+{% block title %}Centros Poblados de {{ distrito.nombre }} | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Procesos Electorales / {{ proceso.nombre }} / {{ distrito.nombre }} / Centros Poblados{% endblock %}
+
+{% block content %}
+<div x-data="{
+    assignCentrosModal: false,
+    viewResultsModal: false,
+    selectedCp: null,
+    calcPct(val, total) {
+        let v = parseFloat(val) || 0;
+        let t = parseFloat(total) || 0;
+        if (t <= 0) return '0.00';
+        return (v / t * 100).toFixed(2);
+    },
+    visibleWidth(val, total) {
+        let v = parseFloat(val) || 0;
+        let t = parseFloat(total) || 0;
+        if (t <= 0 || v <= 0) return '0%';
+        let pct = (v / t * 100);
+        return Math.min(100, Math.max(pct, 2.0)).toFixed(2) + '%';
+    },
+    openResultsModalFromElement(el) {
+        let raw = el.getAttribute('data-cp');
+        if (raw) {
+            try {
+                this.selectedCp = JSON.parse(raw);
+                this.viewResultsModal = true;
+            } catch(e) {
+                console.error('Error parsing data-cp:', e);
+            }
+        }
+    }
+}" class="space-y-6">
+
+    <!-- Header Card: District & Process Context -->
+    <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div class="space-y-1">
+            <span class="text-xs bg-blue-100 text-blue-800 font-semibold px-2.5 py-1 rounded-full uppercase tracking-wider">Proceso: {{ proceso.nombre }}</span>
+            <h1 class="text-2xl font-extrabold text-gray-900 mt-2">Distrito de {{ distrito.nombre }}</h1>
+            <p class="text-xs text-gray-500">Provincia: <span class="font-medium text-gray-700">{{ distrito.provincia.nombre }}</span> | Departamento: <span class="font-medium text-gray-700">{{ distrito.provincia.departamento }}</span></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="px-3 py-1 text-xs font-semibold rounded-full {% if proceso.estado == 'Planificado' %}bg-amber-100 text-amber-800{% elif proceso.estado == 'En curso' %}bg-blue-100 text-blue-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                Estado: {{ proceso.estado }}
+            </span>
+            <span class="text-xs text-gray-500 font-medium bg-gray-100 px-3 py-1 rounded-md">Fecha: {{ proceso.fecha_eleccion|date:"d/m/Y" }}</span>
+            <a href="{% url 'proceso_detail' proceso.slug_nombre %}" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded text-xs font-medium flex items-center space-x-1 shadow-xs border border-gray-300">
+                &larr; Volver al proceso
+            </a>
+        </div>
+    </div>
+
+    <!-- Centros Poblados Section Header & Filters -->
+    <div class="space-y-4">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <h2 class="text-base font-bold text-gray-900">Centros poblados habilitados en {{ distrito.nombre }}</h2>
+
+            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                <!-- Search Form -->
+                <form method="get" action="" class="relative flex-1 sm:w-64">
+                    <input type="text" name="q" value="{{ query }}" placeholder="Buscar centro poblado o ubigeo..."
+                           class="w-full pl-9 pr-4 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                    <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </form>
+                <span class="text-xs text-gray-500 font-medium bg-white px-3 py-1.5 rounded border border-gray-200 shrink-0">Total Habilitados: {{ page_obj.paginator.count }}</span>
+                <button @click="assignCentrosModal = true" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center space-x-1.5 shadow-sm transition-colors shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                    <span>+ Habilitar / Seleccionar Centros Poblados</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Centros Poblados Grid (Responsive 100%) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+            {% for cp in page_obj %}
+            <div class="bg-white border-2 border-gray-200 hover:border-blue-500 rounded-xl transition-all duration-200 hover:shadow-xl hover:-translate-y-1 hover:ring-4 hover:ring-blue-500/15 overflow-hidden flex flex-col justify-between group">
+
+                <!-- Main Content Clickable Area (Navigates to Centro Poblado Detail) -->
+                <a href="{% url 'proceso_distrito_centro_detail' proceso.slug_nombre distrito.slug_nombre cp.slug_nombre %}"
+                   class="p-5 block space-y-2.5 flex-1 hover:bg-blue-50/20 transition-colors cursor-pointer">
+
+                    <!-- Title & Top Right (Sum Votos / Participación + Mesas Badge) -->
+                    <div class="flex justify-between items-start gap-2">
+                        <h3 class="text-base font-bold text-gray-900 leading-tight group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
+                            <span>{{ cp.nombre }}</span>
+                            <svg class="w-4 h-4 text-blue-600 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                        </h3>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            {% if cp.calc_total_votos > 0 %}
+                            <span class="text-xs bg-blue-50 text-blue-800 font-bold px-2 py-0.5 rounded border border-blue-200 font-mono" title="Votos sumados y participación">
+                                {{ cp.calc_total_votos }} votos. ({{ cp.calc_pct_participacion }}%)
+                            </span>
+                            {% endif %}
+                            <span class="text-xs bg-emerald-50 text-emerald-700 font-semibold px-2.5 py-1 rounded-full border border-emerald-200">
+                                {{ cp.mesas_count }} Mesas
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Middle Info: Ubigeo, Electores, Partidos + Ganador -->
+                    <div class="space-y-1.5 text-xs text-gray-500">
+                        <p>Ubigeo: <span class="font-mono font-semibold text-gray-700">{% if cp.ubigeo %}{{ cp.ubigeo }}{% else %}--{% endif %}</span></p>
+
+                        <p>Electores Hábiles: <span class="font-bold text-gray-900">{{ cp.calc_electores }} electores</span></p>
+
+                        <p>Partidos Políticos: <span class="font-medium text-gray-700">{{ cp.partidos_count }} Inscritos</span></p>
+
+                        {% if cp.calc_ganador %}
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <span class="font-bold text-emerald-950">Ganador:</span>
+                            <span class="text-emerald-950 font-bold bg-emerald-100/90 px-2 py-0.5 rounded border border-emerald-300 text-[11px] truncate max-w-full inline-flex items-center gap-1 shadow-2xs">
+                                🏆 {{ cp.calc_ganador.nombre }}: <strong class="text-emerald-900 font-mono">{{ cp.calc_ganador.votos }} votos</strong>
+                            </span>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Dynamic Description Text: terminada / en proceso / habilitada -->
+                    <p class="text-xs text-gray-600 pt-2 border-t border-gray-100">
+                        Jurisdicción electoral <span class="font-bold {% if cp.bloqueado %}text-emerald-700{% elif cp.mesas_count > 0 or cp.partidos_count > 0 %}text-amber-700{% else %}text-emerald-600{% endif %}">{{ cp.estado_text }}</span> para el proceso de autoridades en {{ distrito.nombre }}.
+                    </p>
+                </a>
+
+                <!-- Footer: Action button for Documents/Results Modal & Status badge -->
+                <div class="px-5 py-3 bg-gray-50/80 border-t border-gray-200 flex justify-between items-center text-xs">
+                    <button type="button"
+                            data-cp="{{ cp.cp_data_json }}"
+                            @click="openResultsModalFromElement($el)"
+                            class="px-3 py-1.5 bg-white hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 hover:border-blue-600 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer group/btn">
+                        <svg class="w-3.5 h-3.5 text-blue-600 group-hover/btn:text-white transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                        </svg>
+                        <span>Ver Resultados y Actas</span>
+                    </button>
+                    <span class="text-xs px-2.5 py-0.5 rounded-full border shrink-0 {{ cp.estado_badge_class }}">
+                        {{ cp.estado_label }}
+                    </span>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-span-full bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500 space-y-3">
+                <div class="inline-flex p-3 bg-amber-50 text-amber-600 rounded-full">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                </div>
+                <h3 class="text-base font-bold text-gray-800">Centros poblados no habilitados en {{ distrito.nombre }}</h3>
+                <p class="text-xs text-gray-500 max-w-md mx-auto">No hay centros poblados habilitados para este proceso electoral en {{ distrito.nombre }}. Haga clic en el botón "+ Habilitar / Seleccionar Centros Poblados" para activar la participación de los centros poblados.</p>
+                <button @click="assignCentrosModal = true" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-xs">
+                    + Habilitar / Seleccionar Centros Poblados
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Pagination -->
+        {% if page_obj.has_other_pages %}
+        <div class="px-6 py-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between text-xs text-gray-600 shadow-xs">
+            <div>
+                Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> resultados
+            </div>
+            <div class="flex items-center space-x-1">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+                {% endif %}
+
+                {% for p_num in page_obj.paginator.page_range %}
+                    {% if p_num == page_obj.number %}
+                    <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+                    {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+                    <a href="?page={{ p_num }}&q={{ query }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}&q={{ query }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- MODAL ESPECIAL: MUESTRA DE DOCUMENTOS Y RESULTADOS DEL CENTRO POBLADO -->
+    <div x-show="viewResultsModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="viewResultsModal = false" class="bg-white rounded-2xl max-w-lg w-full shadow-2xl space-y-0 max-h-[90vh] overflow-hidden flex flex-col">
+
+            <!-- Clean Header with High-Contrast Text (CCPP Nombre - Distrito) -->
+            <div class="bg-white border-b border-gray-200 p-5 flex justify-between items-start shrink-0">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">Resumen de Resultados y Actas</span>
+                        <span class="text-[10px] font-bold text-gray-500 font-mono" x-text="selectedCp ? 'Ubigeo: ' + (selectedCp.ubigeo || '--') : ''"></span>
+                    </div>
+                    <h3 class="text-xl font-extrabold text-gray-900" x-text="selectedCp ? ('CCPP ' + selectedCp.nombre + ' - ' + (selectedCp.distrito || '{{ distrito.nombre|escapejs }}')) : ''"></h3>
+                    <p class="text-xs text-gray-600">
+                        Participación: <strong class="text-blue-700 font-mono" x-text="selectedCp ? selectedCp.pct_participacion + '%' : ''"></strong>
+                        (<span x-text="selectedCp ? selectedCp.total_votos : 0"></span> de <span x-text="selectedCp ? selectedCp.electores : 0"></span> electores hábiles)
+                    </p>
+                </div>
+                <button type="button" @click="viewResultsModal = false" class="text-gray-400 hover:text-gray-700 text-2xl font-bold cursor-pointer transition-colors">&times;</button>
+            </div>
+
+            <!-- Scrollable Body (Only main scrollbar) -->
+            <div class="p-6 space-y-5 overflow-y-auto">
+
+                <!-- SECTION 1: Documentos Electorales -->
+                <div class="space-y-2.5">
+                    <h4 class="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Documentos Electorales Oficiales</span>
+                    </h4>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <!-- PDF Acta Completa -->
+                        <template x-if="selectedCp && selectedCp.acta_pdf">
+                            <a :href="selectedCp.acta_pdf" target="_blank" class="p-3 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100/80 rounded-xl flex items-center justify-between text-xs transition-colors group">
+                                <div class="flex items-center space-x-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-lg bg-emerald-200 text-emerald-800 flex items-center justify-center shrink-0 font-bold">PDF</span>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-emerald-950 truncate">Acta Completa</p>
+                                        <p class="text-[10px] text-emerald-700">Documento Oficial</p>
+                                    </div>
+                                </div>
+                                <svg class="w-4 h-4 text-emerald-600 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                            </a>
+                        </template>
+                        <template x-if="!selectedCp || !selectedCp.acta_pdf">
+                            <div class="p-3 bg-gray-50 border border-gray-200 rounded-xl flex items-center space-x-2 text-xs text-gray-400">
+                                <span class="w-7 h-7 rounded-lg bg-gray-200 text-gray-500 flex items-center justify-center shrink-0 font-bold">PDF</span>
+                                <div>
+                                    <p class="font-bold text-gray-600">Acta Completa</p>
+                                    <p class="text-[10px] text-gray-400">Sin PDF adjunto</p>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- PDF Consolidado PDF -->
+                        <template x-if="selectedCp && selectedCp.consolidado_pdf">
+                            <a :href="selectedCp.consolidado_pdf" target="_blank" class="p-3 bg-blue-50 border border-blue-200 hover:bg-blue-100/80 rounded-xl flex items-center justify-between text-xs transition-colors group">
+                                <div class="flex items-center space-x-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-lg bg-blue-200 text-blue-800 flex items-center justify-center shrink-0 font-bold">PDF</span>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-blue-950 truncate">Consolidado PDF</p>
+                                        <p class="text-[10px] text-blue-700">Actas + Padrón</p>
+                                    </div>
+                                </div>
+                                <svg class="w-4 h-4 text-blue-600 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                            </a>
+                        </template>
+
+                        <!-- PDF Padrón Electoral -->
+                        <template x-if="selectedCp && selectedCp.padron_pdf">
+                            <a :href="selectedCp.padron_pdf" target="_blank" class="p-3 bg-purple-50 border border-purple-200 hover:bg-purple-100/80 rounded-xl flex items-center justify-between text-xs transition-colors group sm:col-span-2">
+                                <div class="flex items-center space-x-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-lg bg-purple-200 text-purple-800 flex items-center justify-center shrink-0 font-bold">PDF</span>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-purple-950 truncate">Padrón Electoral</p>
+                                        <p class="text-[10px] text-purple-700">Documento Oficial de Electores Hábiles</p>
+                                    </div>
+                                </div>
+                                <svg class="w-4 h-4 text-purple-600 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                            </a>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- SECTION 2: Actas por Mesa Electoral (3 por línea) -->
+                <template x-if="selectedCp && selectedCp.mesas && selectedCp.mesas.length > 0">
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-extrabold text-gray-700 uppercase tracking-wider">Actas por Mesa Electoral</h4>
+                        <div class="grid grid-cols-3 gap-2">
+                            <template x-for="m in selectedCp.mesas" :key="m.numero_mesa">
+                                <div class="bg-gray-50 border border-gray-200 rounded-lg p-2 flex items-center justify-between text-xs">
+                                    <div class="min-w-0 pr-1">
+                                        <span class="font-mono font-extrabold text-blue-700 block text-[11px] truncate" x-text="'Mesa ' + m.numero_mesa"></span>
+                                        <span class="text-[9px] text-gray-500 block truncate" x-text="m.votos + ' v. / ' + m.electores + ' h.'"></span>
+                                    </div>
+                                    <template x-if="m.acta_pdf_url">
+                                        <a :href="m.acta_pdf_url" target="_blank" class="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded hover:bg-emerald-200 text-[10px] border border-emerald-300 transition-colors shrink-0">
+                                            PDF
+                                        </a>
+                                    </template>
+                                    <template x-if="!m.acta_pdf_url">
+                                        <span class="text-[9px] text-gray-400 bg-gray-100 px-1 py-0.5 rounded shrink-0">Sin PDF</span>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- UNIFIED DETALLE DE VOTOS Y PARTIDOS CARD -->
+                <div class="bg-gray-50/60 border border-gray-200 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between border-b border-gray-200/90 pb-2.5">
+                        <span class="text-xs font-extrabold text-gray-800 uppercase tracking-wider">DETALLE DE VOTOS Y PARTIDOS</span>
+                        <span class="text-[11px] font-extrabold text-blue-600 uppercase tracking-wider">EN ESTE CENTRO POBLADO</span>
+                    </div>
+
+                    <div class="space-y-3 divide-y divide-gray-200/70">
+
+                        <!-- Partidos List -->
+                        <template x-if="selectedCp && selectedCp.partidos && selectedCp.partidos.length > 0">
+                            <div class="space-y-3">
+                                <template x-for="(p, index) in selectedCp.partidos" :key="p.id || index">
+                                    <div class="space-y-1.5 pt-2.5 first:pt-0">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center space-x-2.5 min-w-0">
+                                                <div class="w-6 h-6 rounded bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 uppercase shadow-2xs">P</div>
+                                                <p class="font-extrabold text-gray-900 text-xs uppercase truncate" x-text="p.nombre"></p>
+                                            </div>
+                                            <div class="flex items-center space-x-2 shrink-0 font-mono">
+                                                <span class="text-xs font-extrabold text-blue-600" x-text="p.votos"></span>
+                                                <span class="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full" x-text="'(' + p.porcentaje_str + '%)'"></span>
+                                            </div>
+                                        </div>
+                                        <div class="w-full bg-gray-100 rounded-full h-1 overflow-hidden">
+                                            <div class="h-1 bg-blue-600 rounded-full transition-all duration-500" :style="'width: ' + visibleWidth(p.votos, selectedCp ? selectedCp.total_votos : 0)"></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
+                        <!-- Votos Blancos -->
+                        <div class="space-y-1.5 pt-3">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-gray-700 text-xs uppercase">VOTOS BLANCOS</span>
+                                <div class="flex items-center space-x-2 shrink-0 font-mono">
+                                    <span class="text-xs font-extrabold text-gray-800" x-text="selectedCp ? selectedCp.blancos : 0"></span>
+                                    <span class="text-[11px] font-bold text-gray-600 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-full" x-text="'(' + calcPct(selectedCp ? selectedCp.blancos : 0, selectedCp ? selectedCp.total_votos : 0) + '%)'"></span>
+                                </div>
+                            </div>
+                            <div class="w-full bg-gray-100 rounded-full h-1 overflow-hidden">
+                                <div class="h-1 bg-slate-400 rounded-full transition-all duration-500" :style="'width: ' + visibleWidth(selectedCp ? selectedCp.blancos : 0, selectedCp ? selectedCp.total_votos : 0)"></div>
+                            </div>
+                        </div>
+
+                        <!-- Votos Nulos -->
+                        <div class="space-y-1.5 pt-3">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-rose-700 text-xs uppercase">VOTOS NULOS</span>
+                                <div class="flex items-center space-x-2 shrink-0 font-mono">
+                                    <span class="text-xs font-extrabold text-rose-800" x-text="selectedCp ? selectedCp.nulos : 0"></span>
+                                    <span class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full" x-text="'(' + calcPct(selectedCp ? selectedCp.nulos : 0, selectedCp ? selectedCp.total_votos : 0) + '%)'"></span>
+                                </div>
+                            </div>
+                            <div class="w-full bg-gray-100 rounded-full h-1 overflow-hidden">
+                                <div class="h-1 bg-rose-600 rounded-full transition-all duration-500" :style="'width: ' + visibleWidth(selectedCp ? selectedCp.nulos : 0, selectedCp ? selectedCp.total_votos : 0)"></div>
+                            </div>
+                        </div>
+
+                        <!-- Votos Impugnados -->
+                        <div class="space-y-1.5 pt-3">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-amber-700 text-xs uppercase">VOTOS IMPUGNADOS</span>
+                                <div class="flex items-center space-x-2 shrink-0 font-mono">
+                                    <span class="text-xs font-extrabold text-amber-800" x-text="selectedCp ? selectedCp.impugnados : 0"></span>
+                                    <span class="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full" x-text="'(' + calcPct(selectedCp ? selectedCp.impugnados : 0, selectedCp ? selectedCp.total_votos : 0) + '%)'"></span>
+                                </div>
+                            </div>
+                            <div class="w-full bg-gray-100 rounded-full h-1 overflow-hidden">
+                                <div class="h-1 bg-amber-500 rounded-full transition-all duration-500" :style="'width: ' + visibleWidth(selectedCp ? selectedCp.impugnados : 0, selectedCp ? selectedCp.total_votos : 0)"></div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Total Votos Emitidos Card -->
+                    <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-3 space-y-1.5 mt-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-extrabold text-blue-900 text-xs uppercase tracking-wider">TOTAL VOTOS EMITIDOS</span>
+                            <div class="flex items-center space-x-2 shrink-0 font-mono">
+                                <span class="text-sm font-extrabold text-blue-950" x-text="selectedCp ? selectedCp.total_votos : 0"></span>
+                                <span class="text-[11px] font-bold text-blue-700 bg-blue-100/90 border border-blue-200 px-2.5 py-0.5 rounded-full">(100%)</span>
+                            </div>
+                        </div>
+                        <div class="w-full bg-blue-200/60 rounded-full h-1.5 overflow-hidden">
+                            <div class="h-1.5 bg-blue-600 rounded-full transition-all duration-500" :style="'width: ' + (selectedCp && selectedCp.total_votos > 0 ? '100%' : '0%')"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: HABILITAR / SELECCIONAR CENTROS POBLADOS PARTICIPANTES -->
+    <div x-show="assignCentrosModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="assignCentrosModal = false" class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Habilitar Centros Poblados</h3>
+                <button type="button" @click="assignCentrosModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="{% url 'proceso_centros_assign' proceso.id distrito.id %}" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-gray-600">Seleccione los centros poblados del distrito de <strong class="text-gray-900">{{ distrito.nombre }}</strong> que participarán en este proceso electoral:</p>
+
+                <div class="space-y-2 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50/50">
+                    {% for cp in centros_disponibles %}
+                    <label class="flex items-center space-x-2.5 p-1.5 hover:bg-white rounded cursor-pointer transition-colors">
+                        <input type="checkbox" name="centros_ids" value="{{ cp.id }}" {% if cp.id in centros_habilitados_ids %}checked{% endif %} class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
+                        <span class="font-bold text-gray-800 text-xs">{{ cp.nombre }}</span>
+                        <span class="text-[10px] text-gray-400">Ubigeo: {% if cp.ubigeo %}{{ cp.ubigeo }}{% else %}--{% endif %}</span>
+                    </label>
+                    {% empty %}
+                    <p class="text-gray-400 text-center py-2">No hay centros poblados registrados en este distrito.</p>
+                    {% endfor %}
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="assignCentrosModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm text-xs">Guardar Centros Poblados Activos</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

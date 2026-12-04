@@ -1,0 +1,503 @@
+{% extends 'base.html' %}
+{% block title %}Usuarios y Permisos de Sistema | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Acceso / Usuarios y Autorizaciones{% endblock %}
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<div x-data="{
+    addUserModal: false,
+    editUserModal: false,
+    deleteUserModal: false,
+    confirmEditWord: '',
+    motivoEdicion: '',
+    confirmDeleteWord: '',
+    motivoEliminacion: '',
+    selectedUser: { id: '', username: '', email: '', can_add: true, can_change: true, can_delete: false, can_view: true },
+    openEdit(u) {
+        this.selectedUser = u;
+        this.confirmEditWord = '';
+        this.motivoEdicion = '';
+        this.editUserModal = true;
+    },
+    openDelete(u) {
+        this.selectedUser = u;
+        this.confirmDeleteWord = '';
+        this.motivoEliminacion = '';
+        this.deleteUserModal = true;
+    }
+}" @keydown.window.escape="addUserModal = false; editUserModal = false; deleteUserModal = false" class="space-y-6">
+
+    <!-- Header & Action Bar -->
+    <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+            <h1 class="text-xl font-extrabold text-gray-900">Gestión de Usuarios y Autorizaciones</h1>
+            <p class="text-xs text-gray-500 mt-0.5">Asignación de permisos individuales (Registrar, Editar, Eliminar, Ver) y gráficos de movimiento por usuario.</p>
+        </div>
+        <button type="button" @click="addUserModal = true" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer shrink-0 flex items-center gap-1.5">
+            <span>+ Agregar Usuario Autorizado</span>
+        </button>
+    </div>
+
+    <!-- 3 SEPARATE CIRCULAR CHARTS (Uno para Registrar, Uno para Editar, Uno para Eliminar) -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+        <!-- Chart 1: Creaciones / Registros (Verde) -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs space-y-3 flex flex-col justify-between">
+            <div class="border-b pb-2 flex justify-between items-center">
+                <h2 class="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded bg-emerald-500"></span>
+                    <span>1. Registros / Creaciones</span>
+                </h2>
+                <span class="font-mono font-black text-emerald-800 text-xs bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">{{ c_total }} Total</span>
+            </div>
+
+            <!-- Canvas Container -->
+            <div class="relative w-full flex justify-center items-center my-1" style="position: relative; height: 160px;">
+                <canvas id="chartCreaciones"></canvas>
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                    <span class="text-2xl font-black text-emerald-950 font-mono leading-none">{{ c_total }}</span>
+                    <span class="text-[8px] font-extrabold text-emerald-700 uppercase tracking-widest mt-1">Registros</span>
+                </div>
+            </div>
+
+            <!-- Breakdown per user list -->
+            <div class="space-y-1.5 pt-2 border-t text-xs">
+                {% for item in user_c_list %}
+                <div class="flex justify-between items-center text-[11px] font-bold">
+                    <span class="text-gray-800 font-extrabold">👤 {{ item.user.username }}</span>
+                    <span class="font-mono text-emerald-800">{{ item.cnt }} ({{ item.pct }}%)</span>
+                </div>
+                {% empty %}
+                <p class="text-[11px] text-gray-400 italic text-center">Sin registros.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Chart 2: Modificaciones / Ediciones (Azul) -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs space-y-3 flex flex-col justify-between">
+            <div class="border-b pb-2 flex justify-between items-center">
+                <h2 class="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded bg-blue-600"></span>
+                    <span>2. Modificaciones / Edición</span>
+                </h2>
+                <span class="font-mono font-black text-blue-800 text-xs bg-blue-50 px-2 py-0.5 rounded border border-blue-200">{{ m_total }} Total</span>
+            </div>
+
+            <!-- Canvas Container -->
+            <div class="relative w-full flex justify-center items-center my-1" style="position: relative; height: 160px;">
+                <canvas id="chartModificaciones"></canvas>
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                    <span class="text-2xl font-black text-blue-950 font-mono leading-none">{{ m_total }}</span>
+                    <span class="text-[8px] font-extrabold text-blue-700 uppercase tracking-widest mt-1">Ediciones</span>
+                </div>
+            </div>
+
+            <!-- Breakdown per user list -->
+            <div class="space-y-1.5 pt-2 border-t text-xs">
+                {% for item in user_m_list %}
+                <div class="flex justify-between items-center text-[11px] font-bold">
+                    <span class="text-gray-800 font-extrabold">👤 {{ item.user.username }}</span>
+                    <span class="font-mono text-blue-800">{{ item.cnt }} ({{ item.pct }}%)</span>
+                </div>
+                {% empty %}
+                <p class="text-[11px] text-gray-400 italic text-center">Sin ediciones.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Chart 3: Eliminaciones / Borrados (Rojo) -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs space-y-3 flex flex-col justify-between">
+            <div class="border-b pb-2 flex justify-between items-center">
+                <h2 class="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded bg-red-500"></span>
+                    <span>3. Eliminaciones / Borrado</span>
+                </h2>
+                <span class="font-mono font-black text-red-800 text-xs bg-red-50 px-2 py-0.5 rounded border border-red-200">{{ e_total }} Total</span>
+            </div>
+
+            <!-- Canvas Container -->
+            <div class="relative w-full flex justify-center items-center my-1" style="position: relative; height: 160px;">
+                <canvas id="chartEliminaciones"></canvas>
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                    <span class="text-2xl font-black text-red-950 font-mono leading-none">{{ e_total }}</span>
+                    <span class="text-[8px] font-extrabold text-red-700 uppercase tracking-widest mt-1">Borrados</span>
+                </div>
+            </div>
+
+            <!-- Breakdown per user list -->
+            <div class="space-y-1.5 pt-2 border-t text-xs">
+                {% for item in user_e_list %}
+                <div class="flex justify-between items-center text-[11px] font-bold">
+                    <span class="text-gray-800 font-extrabold">👤 {{ item.user.username }}</span>
+                    <span class="font-mono text-red-800">{{ item.cnt }} ({{ item.pct }}%)</span>
+                </div>
+                {% empty %}
+                <p class="text-[11px] text-gray-400 italic text-center">Sin eliminaciones.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+    </div>
+
+    <!-- USERS TABLE WITH INDIVIDUAL GRANULAR PERMISSIONS & AUDIT LINKS -->
+    <div class="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+            <div>
+                <h2 class="text-sm font-black text-gray-900 uppercase tracking-wider">Usuarios Registrados y Permisos de Sistema</h2>
+                <p class="text-xs text-gray-500">Asignación uno por uno de permisos de Registro, Edición, Eliminación y Ver</p>
+            </div>
+            <a href="{% url 'auditoria_list' %}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline">
+                Ver auditoría general &rarr;
+            </a>
+        </div>
+
+        <div class="overflow-x-auto w-full custom-scrollbar">
+            <table class="w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
+                <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold text-[10px]">
+                    <tr>
+                        <th class="px-6 py-3.5 text-left">Usuario</th>
+                        <th class="px-6 py-3.5 text-left">Correo</th>
+                        <th class="px-6 py-3.5 text-center">Permisos Habilitados</th>
+                        <th class="px-6 py-3.5 text-center">Movimientos Registrados</th>
+                        <th class="px-6 py-3.5 text-right">Opciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200 bg-white">
+                    {% for item in usuarios_actividad %}
+                    <tr class="hover:bg-blue-50/20 transition-colors">
+                        <td class="px-6 py-4">
+                            <p class="font-extrabold text-gray-900 text-xs">👤 {{ item.usuario.username }}</p>
+                        </td>
+                        <td class="px-6 py-4 text-gray-600 font-medium">{{ item.usuario.email|default:"--" }}</td>
+
+                        <!-- Permisos Individuales Badges -->
+                        <td class="px-6 py-4 text-center">
+                            <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                                {% if item.can_add %}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300" title="Permiso de Agregar/Crear">
+                                    ➕ Registrar
+                                </span>
+                                {% endif %}
+
+                                {% if item.can_change %}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-blue-100 text-blue-900 border border-blue-300" title="Permiso de Modificar/Editar">
+                                    ✏️ Editar
+                                </span>
+                                {% endif %}
+
+                                {% if item.can_delete %}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-900 border border-red-300" title="Permiso de Eliminar/Borrar">
+                                    🗑️ Eliminar
+                                </span>
+                                {% endif %}
+
+                                {% if item.can_view %}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-gray-100 text-gray-800 border border-gray-300" title="Permiso de Ver/Lectura">
+                                    👁️ Ver
+                                </span>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Movimientos en Auditoría con Link Filtro -->
+                        <td class="px-6 py-4 text-center">
+                            <a href="{% url 'auditoria_list' %}?usuario_id={{ item.usuario.id }}" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 border border-indigo-200 transition-colors" title="Ver auditoría filtrada de {{ item.usuario.username }}">
+                                <span>📜 {{ item.total_acciones }} Acciones</span>
+                                <span class="text-[10px] text-indigo-600 font-mono">(+{{ item.creaciones }} | ~{{ item.modificaciones }} | -{{ item.eliminaciones }})</span>
+                            </a>
+                        </td>
+
+                        <td class="px-6 py-4 text-right space-x-2">
+                            <button type="button"
+                                    @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}', email: '{{ item.usuario.email|default:''|escapejs }}', can_add: {% if item.can_add %}true{% else %}false{% endif %}, can_change: {% if item.can_change %}true{% else %}false{% endif %}, can_delete: {% if item.can_delete %}true{% else %}false{% endif %}, can_view: {% if item.can_view %}true{% else %}false{% endif %} }; editUserModal = true"
+                                    class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs transition-colors">
+                                Editar
+                            </button>
+                            <button type="button"
+                                    @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}' }; deleteUserModal = true"
+                                    class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs transition-colors">
+                                Eliminar
+                            </button>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="px-6 py-8 text-center text-gray-500 italic">No hay usuarios registrados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODAL: Add User -->
+    <div x-show="addUserModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="addUserModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-gray-900">Registrar Usuario Autorizado</h3>
+                <button type="button" @click="addUserModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <form method="post" action="" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_type" value="create_user">
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Nombre de usuario *</label>
+                    <input type="text" name="username" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Correo electrónico</label>
+                    <input type="email" name="email" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-medium outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Contraseña *</label>
+                    <input type="password" name="password" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-medium outline-none">
+                </div>
+
+                <!-- Checkboxes de Autorizaciones Individuales -->
+                <div class="space-y-2 border-t pt-3">
+                    <p class="font-black text-gray-900 uppercase text-[10px]">Permisos y Autorizaciones del Sistema:</p>
+                    <div class="grid grid-cols-2 gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_add" checked class="w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500">
+                            <span class="font-extrabold text-gray-800 text-xs">➕ Registrar / Crear</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_change" checked class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
+                            <span class="font-extrabold text-gray-800 text-xs">✏️ Modificar / Editar</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_delete" class="w-4 h-4 text-red-600 rounded border-gray-300 focus:ring-red-500">
+                            <span class="font-extrabold text-gray-800 text-xs">🗑️ Eliminar / Borrar</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_view" checked class="w-4 h-4 text-gray-600 rounded border-gray-300 focus:ring-gray-500">
+                            <span class="font-extrabold text-gray-800 text-xs">👁️ Ver / Consultar</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="addUserModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-xs cursor-pointer">Guardar Usuario</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Edit User -->
+    <div x-show="editUserModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="editUserModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-gray-900">Editar Autorizaciones de Usuario</h3>
+                <button type="button" @click="editUserModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <form method="post" :action="'/acceso/usuarios/' + selectedUser.id + '/editar/'" @submit="$store.editSecurity && $store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1.5">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba la palabra <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" required class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </template>
+
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Nombre de usuario *</label>
+                    <input type="text" name="username" x-model="selectedUser.username" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Correo electrónico</label>
+                    <input type="email" name="email" x-model="selectedUser.email" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-medium outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Nueva Contraseña (Opcional)</label>
+                    <input type="password" name="password" placeholder="Dejar en blanco para mantener actual" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-medium outline-none">
+                </div>
+
+                <!-- Checkboxes de Autorizaciones Individuales -->
+                <div class="space-y-2 border-t pt-3">
+                    <p class="font-black text-gray-900 uppercase text-[10px]">Permisos y Autorizaciones del Sistema:</p>
+                    <div class="grid grid-cols-2 gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_add" x-model="selectedUser.can_add" class="w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500">
+                            <span class="font-extrabold text-gray-800 text-xs">➕ Registrar / Crear</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_change" x-model="selectedUser.can_change" class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
+                            <span class="font-extrabold text-gray-800 text-xs">✏️ Modificar / Editar</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_delete" x-model="selectedUser.can_delete" class="w-4 h-4 text-red-600 rounded border-gray-300 focus:ring-red-500">
+                            <span class="font-extrabold text-gray-800 text-xs">🗑️ Eliminar / Borrar</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" name="can_view" x-model="selectedUser.can_view" class="w-4 h-4 text-gray-600 rounded border-gray-300 focus:ring-gray-500">
+                            <span class="font-extrabold text-gray-800 text-xs">👁️ Ver / Consultar</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editUserModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-5 py-2 text-white rounded-xl font-black shadow-md transition-all">
+                        Actualizar Autorizaciones
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Delete User -->
+    <div x-show="deleteUserModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="deleteUserModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-red-600">Eliminar Usuario</h3>
+                <button type="button" @click="deleteUserModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <form method="post" :action="'/acceso/usuarios/' + selectedUser.id + '/eliminar/'" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <p class="text-xs text-gray-700 leading-snug">
+                    ¿Está seguro de eliminar al usuario <strong class="font-bold text-gray-900" x-text="selectedUser.username"></strong>?
+                </p>
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-3 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba la palabra <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Escriba la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deleteUserModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-5 py-2 text-white rounded-xl font-black shadow-md transition-all">
+                        🗑️ Confirmar Eliminación
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+                <button type="button" @click="deleteUserModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                <button type="submit" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold shadow-xs cursor-pointer">Sí, eliminar usuario</button>
+            </form>
+        </div>
+    </div>
+
+</div>
+
+<!-- CHART.JS SCRIPT FOR 3 SEPARATE CIRCULAR CHARTS -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const userNames = [{% for item in user_c_list %}'{{ item.user.username|escapejs }}'{% if not forloop.last %}, {% endif %}{% endfor %}];
+    const userCData = [{% for item in user_c_list %}{{ item.cnt }}{% if not forloop.last %}, {% endif %}{% endfor %}];
+    const userMData = [{% for item in user_m_list %}{{ item.cnt }}{% if not forloop.last %}, {% endif %}{% endfor %}];
+    const userEData = [{% for item in user_e_list %}{{ item.cnt }}{% if not forloop.last %}, {% endif %}{% endfor %}];
+
+    const chartColors = ['#10b981', '#2563eb', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
+
+    // 1. Chart Creaciones (Verde)
+    const ctxC = document.getElementById('chartCreaciones');
+    if (ctxC) {
+        new Chart(ctxC, {
+            type: 'doughnut',
+            data: {
+                labels: userNames,
+                datasets: [{
+                    data: userCData,
+                    backgroundColor: chartColors,
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                cutout: '70%',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    // 2. Chart Modificaciones (Azul)
+    const ctxM = document.getElementById('chartModificaciones');
+    if (ctxM) {
+        new Chart(ctxM, {
+            type: 'doughnut',
+            data: {
+                labels: userNames,
+                datasets: [{
+                    data: userMData,
+                    backgroundColor: chartColors,
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                cutout: '70%',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    // 3. Chart Eliminaciones (Rojo)
+    const ctxE = document.getElementById('chartEliminaciones');
+    if (ctxE) {
+        new Chart(ctxE, {
+            type: 'doughnut',
+            data: {
+                labels: userNames,
+                datasets: [{
+                    data: userEData,
+                    backgroundColor: chartColors,
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                cutout: '70%',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

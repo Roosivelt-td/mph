@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Auditoría del Sistema | Control Electoral 2026{% endblock %}
+{% block breadcrumb %}Reportes / Auditoría{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="bg-white border border-gray-200 rounded-lg shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div>
+                <h2 class="text-base font-bold text-gray-900">Registro de auditoría del sistema</h2>
+                <p class="text-xs text-gray-500">Historial completo de inserciones, modificaciones y eliminaciones (Seguridad y Trazabilidad)</p>
+            </div>
+
+            <form method="get" action="" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div class="flex items-center space-x-1.5 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-200 shrink-0">
+                    <label for="usuario_id" class="text-[11px] font-bold text-gray-700">Usuario:</label>
+                    <select name="usuario_id" id="usuario_id" onchange="this.form.submit()" class="text-xs font-bold text-gray-900 bg-white border border-gray-300 rounded-md px-2 py-1 outline-none cursor-pointer">
+                        <option value="">Todos los usuarios</option>
+                        {% for u in usuarios_all %}
+                        <option value="{{ u.id }}" {% if selected_usuario_id and selected_usuario_id == u.id|slugify %}selected{% endif %}>
+                            {{ u.username }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="relative flex-1 sm:w-56">
+                    <input type="text" name="q" value="{{ query }}" placeholder="Buscar en auditoría..."
+                           class="w-full pl-9 pr-4 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                    <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </div>
+            </form>
+        </div>
+
+        <div class="overflow-x-auto w-full custom-scrollbar pb-1.5">
+            <table class="min-w-[850px] w-full divide-y divide-gray-200 text-sm whitespace-nowrap">
+                <thead class="bg-gray-50 text-gray-500 uppercase text-xs tracking-wider">
+                    <tr>
+                        <th class="px-6 py-3 text-left font-medium">Fecha y hora</th>
+                        <th class="px-6 py-3 text-left font-medium">Usuario</th>
+                        <th class="px-6 py-3 text-left font-medium">Acción</th>
+                        <th class="px-6 py-3 text-left font-medium">Módulo / Entidad</th>
+                        <th class="px-6 py-3 text-left font-medium">Detalles del cambio</th>
+                        <th class="px-6 py-3 text-left font-medium">Dirección IP</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200 bg-white">
+                    {% for r in page_obj %}
+                    <tr>
+                        <td class="px-6 py-4 text-gray-600 text-xs font-mono">{{ r.fecha_creacion|date:"d/m/Y H:i:s" }}</td>
+                        <td class="px-6 py-4 font-bold text-gray-900 text-xs">{{ r.usuario.username|default:"Sistema" }}</td>
+                        <td class="px-6 py-4 text-xs">
+                            <span class="px-2.5 py-0.5 font-bold text-[10px] rounded-full {% if r.accion == 'CREACION' %}bg-green-100 text-green-800 border border-green-200{% elif r.accion == 'MODIFICACION' %}bg-blue-100 text-blue-800 border border-blue-200{% else %}bg-red-100 text-red-800 border border-red-200{% endif %}">
+                                {{ r.get_accion_display }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 text-xs text-gray-800 font-extrabold">{{ r.entidad_nombre|default:r.modelo }}</td>
+                        <td class="px-6 py-4 text-xs text-gray-600">{{ r.detalles }}</td>
+                        <td class="px-6 py-4 text-xs text-gray-500 font-mono">{{ r.direccion_ip|default:"--" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="px-6 py-4 text-center text-gray-500">No hay registros de auditoría en este momento.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if page_obj.has_other_pages %}
+        <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+            <div>
+                Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> registros
+            </div>
+            <div class="flex items-center space-x-1">
+                {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+                {% endif %}
+
+                {% for p_num in page_obj.paginator.page_range %}
+                    {% if p_num == page_obj.number %}
+                    <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+                    {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+                    <a href="?page={{ p_num }}&q={{ query }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}&q={{ query }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

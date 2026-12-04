@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="mb-4">
+    <span class="text-sm font-semibold text-gray-800">2026</span>
+    <span class="text-xs text-gray-500 ml-2">1 de noviembre</span>
+</div>
+
+<!-- Search and filters -->
+<form method="get" class="flex items-center justify-between mb-6">
+    <div class="relative w-72">
+        <input type="text" name="q" value="{{ query }}" placeholder="Type to search" class="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <button type="submit" class="bg-white border border-gray-300 px-4 py-1.5 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center space-x-2">
+        <span>Filters</span>
+    </button>
+</form>
+
+<!-- Table -->
+<div class="bg-white border border-gray-200 rounded-lg shadow-xs overflow-hidden">
+    <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <thead class="bg-gray-50 text-gray-500 uppercase text-xs tracking-wider">
+            <tr>
+                <th class="px-6 py-3 text-left font-medium">Proceso electoral</th>
+                <th class="px-6 py-3 text-left font-medium">Municipalidad provincial</th>
+                <th class="px-6 py-3 text-left font-medium">Fecha de elección</th>
+                <th class="px-6 py-3 text-left font-medium">Estado</th>
+                <th class="px-6 py-3 text-center font-medium">Distritos</th>
+                <th class="px-6 py-3 text-center font-medium">Centros poblados</th>
+                <th class="px-6 py-3 text-center font-medium">Mesas</th>
+                <th class="px-6 py-3 text-center font-medium">Actas</th>
+                <th class="px-6 py-3 text-right font-medium">Acción</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+            {% for proceso in procesos %}
+            <tr>
+                <td class="px-6 py-4 font-medium text-gray-900">{{ proceso.nombre }}</td>
+                <td class="px-6 py-4 text-gray-600">{{ proceso.municipalidad_provincial }}</td>
+                <td class="px-6 py-4 text-gray-600">1 de noviembre de 2026</td>
+                <td class="px-6 py-4">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">{{ proceso.estado }}</span>
+                </td>
+                <td class="px-6 py-4 text-center text-gray-600">{{ proceso.distritos.count }}</td>
+                <td class="px-6 py-4 text-center text-gray-600">2</td>
+                <td class="px-6 py-4 text-center text-gray-600">3</td>
+                <td class="px-6 py-4 text-center text-gray-600">2</td>
+                <td class="px-6 py-4 text-right">
+                    <a href="{% url 'admin:elecciones_procesoelectoral_change' proceso.id %}" class="text-blue-600 hover:text-blue-800 font-medium text-xs">Editar datos</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="9" class="px-6 py-4 text-center text-gray-500">No hay procesos electorales registrados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

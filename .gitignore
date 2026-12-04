@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+ENV/
+
+# Django
+staticfiles/
+media/
+db.sqlite3
+
+# Environment variables
+.env
+
+# IDE
+.idea/
+*.iml
+
+# Node / Frontend build artifacts
+node_modules/
+theme/static/theme/css/
+theme/static/theme/js/

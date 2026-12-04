@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-900">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión — Sistema de Control Electoral 2026</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'theme/css/app.css' %}">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body class="h-full flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950">
+    <div class="max-w-md w-full bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/20 p-8 space-y-6">
+
+        <!-- Header / Logo -->
+        <div class="text-center space-y-2">
+            <div class="inline-flex w-16 h-16 rounded-2xl bg-blue-600 text-white items-center justify-center text-2xl font-black shadow-lg shadow-blue-600/30 mb-1">
+                CE
+            </div>
+            <h1 class="text-xl font-black text-slate-900 tracking-tight">Control Electoral 2026</h1>
+            <p class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full inline-block border border-emerald-200">
+                🔒 Autenticación Segura Encriptada
+            </p>
+        </div>
+
+        {% if messages %}
+        <div class="space-y-2">
+            {% for message in messages %}
+            <div class="p-3 rounded-xl text-xs font-bold {% if message.tags == 'error' %}bg-red-50 text-red-800 border border-red-200{% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Formulario de Login -->
+        <form method="post" class="space-y-4">
+            {% csrf_token %}
+            <div>
+                <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                    Usuario del Sistema *
+                </label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">👤</span>
+                    <input type="text" name="username" required autofocus placeholder="Ingrese su nombre de usuario"
+                           class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none transition-all">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                    Contraseña Encriptada *
+                </label>
+                <div class="relative" x-data="{ showPassword: false }">
+                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">🔑</span>
+                    <input :type="showPassword ? 'text' : 'password'" name="password" required placeholder="••••••••••••"
+                           class="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none transition-all font-mono">
+                    <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer">
+                        <span x-text="showPassword ? '👁️‍🗨️' : '👁️'"></span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-blue-600/30 transition-all cursor-pointer flex items-center justify-center space-x-2">
+                <span>Ingresar al Sistema</span>
+                <span>→</span>
+            </button>
+        </form>
+
+        <div class="text-center pt-2 border-t border-slate-100">
+            <p class="text-[11px] text-slate-500 font-medium">
+                Acceso restringido únicamente para personal autorizado del proceso electoral.
+            </p>
+        </div>
+    </div>
+</body>
+</html>

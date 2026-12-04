@@ -1,0 +1,11 @@
+Django==5.2.19
+gunicorn
+psycopg[binary]
+django-storages[s3]
+boto3
+Pillow
+python-dotenv
+whitenoise
+pypdf
+PyMuPDF>=1.24,<2.0
+python-docx

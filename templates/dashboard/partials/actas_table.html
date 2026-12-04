@@ -1,0 +1,140 @@
+<div class="overflow-x-auto w-full custom-scrollbar pb-1.5">
+    <table class="min-w-[900px] w-full divide-y divide-gray-200 text-xs whitespace-nowrap apa-print-table">
+        <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold text-[11px] border-b border-gray-200">
+            <tr>
+                <th class="px-4 py-4 text-left">Distrito</th>
+                <th class="px-4 py-4 text-left">Centro Poblado</th>
+                <th class="px-4 py-4 text-left">Partido Ganador</th>
+                <th class="px-4 py-4 text-center">Electores (Total)</th>
+                <th class="px-4 py-4 text-center">Votos Válidos</th>
+                <th class="px-4 py-4 text-center">Blancos</th>
+                <th class="px-4 py-4 text-center">Impugnados</th>
+                <th class="px-4 py-4 text-center">Nulos</th>
+                <th class="px-4 py-4 text-center">Total Voto</th>
+                <th class="px-4 py-4 text-center no-print">Acta Escaneada</th>
+                <th class="px-4 py-4 text-center no-print">Acción</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+            {% for item in page_obj %}
+            <tr class="hover:bg-gray-50/70 transition-colors">
+                <td class="px-4 py-4 font-semibold text-gray-700 text-xs">
+                    {{ item.distrito }}
+                </td>
+                <td class="px-4 py-4">
+                    <p class="font-extrabold text-gray-900 text-xs">📍 {{ item.centro.nombre }}</p>
+                    {% if item.centro.ubigeo %}
+                    <p class="text-[10px] text-gray-500 font-mono">Ubigeo: <strong class="text-gray-700">{{ item.centro.ubigeo }}</strong></p>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-4">
+                    {% if item.ganador %}
+                    <div class="flex items-center space-x-2">
+                        {% if item.ganador.logo %}
+                        <img src="{{ item.ganador.logo }}" alt="{{ item.ganador.nombre }}" class="w-6 h-6 object-cover rounded border border-gray-200 shrink-0 no-print">
+                        {% else %}
+                        <span class="w-6 h-6 rounded bg-blue-600 text-white font-extrabold text-[9px] flex items-center justify-center shrink-0 uppercase no-print">
+                            {{ item.ganador.siglas|default:"LOGO"|slice:":3" }}
+                        </span>
+                        {% endif %}
+                        <div class="min-w-0">
+                            <p class="font-extrabold text-gray-900 text-xs" title="{{ item.ganador.nombre }}">{{ item.ganador.nombre }}</p>
+                            <p class="text-[10px] text-blue-700 font-mono font-bold">{{ item.ganador.votos }} votos ({{ item.ganador.porcentaje }}%)</p>
+                        </div>
+                    </div>
+                    {% else %}
+                    <span class="text-gray-400 text-xs font-medium">-- Sin datos --</span>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-4 text-center">
+                    <span class="font-extrabold text-blue-700 text-xs font-mono tabular-nums block">{{ item.electores_total }}</span>
+                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold mt-0.5 {% if item.participacion_mayor_50 %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}" title="Participación respecto a electores totales">
+                        {{ item.pct_participacion }}% {% if item.participacion_mayor_50 %}(>50%){% else %}(<50%){% endif %}
+                    </span>
+                </td>
+                <td class="px-4 py-4 text-center">
+                    <span class="font-extrabold text-emerald-700 text-xs font-mono tabular-nums block">{{ item.votos_validos }}</span>
+                    <span class="text-[10px] text-emerald-600 font-bold block">{{ item.pct_validos }}%</span>
+                </td>
+                <td class="px-4 py-4 text-center">
+                    <span class="font-semibold text-gray-700 text-xs font-mono tabular-nums block">{{ item.votos_blancos }}</span>
+                    <span class="text-[10px] text-amber-600 font-bold block">{{ item.pct_blancos }}%</span>
+                </td>
+                <td class="px-4 py-4 text-center">
+                    <span class="font-semibold text-purple-700 text-xs font-mono tabular-nums block">{{ item.votos_impugnados }}</span>
+                    <span class="text-[10px] text-purple-600 font-bold block">{{ item.pct_impugnados }}%</span>
+                </td>
+                <td class="px-4 py-4 text-center">
+                    <span class="font-semibold text-red-600 text-xs font-mono tabular-nums block">{{ item.votos_nulos }}</span>
+                    <span class="text-[10px] text-red-500 font-bold block">{{ item.pct_nulos }}%</span>
+                </td>
+                <td class="px-4 py-4 text-center">
+                    <span class="font-extrabold text-gray-900 text-xs font-mono tabular-nums block">{{ item.total_votos }}</span>
+                    <span class="text-[9px] text-gray-500 font-bold block">100%</span>
+                </td>
+                <td class="px-4 py-4 text-center no-print">
+                    {% if item.acta_pdf_url %}
+                    <a href="{{ item.acta_pdf_url }}" target="_blank" class="inline-flex items-center text-[11px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-1 rounded font-bold border border-blue-200 shadow-2xs transition-colors">
+                        <svg class="w-3.5 h-3.5 mr-1 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Ver PDF</span>
+                    </a>
+                    {% else %}
+                    <span class="text-gray-400 text-[11px]">Sin archivo</span>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-4 text-center no-print">
+                    {% if item.proceso and item.centro.distrito %}
+                    <a href="{% url 'proceso_distrito_centro_detail' item.proceso.slug_nombre item.centro.distrito.slug_nombre item.centro.slug_nombre %}" class="inline-flex items-center justify-center p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors" title="Ver detalle del centro poblado">
+                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    </a>
+                    {% else %}
+                    <a href="{% url 'centro_poblado_detail' item.centro.slug_nombre %}" class="inline-flex items-center justify-center p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors" title="Ver detalle del centro poblado">
+                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    </a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="12" class="px-6 py-12 text-center text-gray-500 space-y-2">
+                    <svg class="w-12 h-12 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    <p class="font-medium text-gray-500 text-sm">No hay actas o resultados consolidados registrados para los filtros seleccionados.</p>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- APA 7 Print Note Footnote -->
+<div class="hidden print:block apa-print-note px-2 py-2 text-slate-700 border-t border-slate-900 mt-2">
+    <p class="text-[8pt] leading-tight"><span class="italic font-bold">Nota</span>. Datos procesados y consolidados automáticamente por el Sistema de Control Electoral 2026 de la Municipalidad Provincial de Huamanga. Los porcentajes de participación y de votación por categoría están calculados en relación al total de electores y votos emitidos por centro poblado.</p>
+</div>
+
+<!-- Pagination -->
+{% if page_obj.has_other_pages %}
+<div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+    <div>
+        Mostrando <span class="font-bold text-gray-800">{{ page_obj.start_index }}</span> a <span class="font-bold text-gray-800">{{ page_obj.end_index }}</span> de <span class="font-bold text-gray-800">{{ page_obj.paginator.count }}</span> resultados
+    </div>
+    <div class="flex items-center space-x-1">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">&larr; Anterior</a>
+        {% endif %}
+
+        {% for p_num in page_obj.paginator.page_range %}
+            {% if p_num == page_obj.number %}
+            <span class="px-3 py-1 bg-blue-600 text-white rounded-lg font-bold shadow-2xs">{{ p_num }}</span>
+            {% elif p_num >= page_obj.number|add:"-2" and p_num <= page_obj.number|add:"2" %}
+            <a href="?page={{ p_num }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-100 transition-colors">{{ p_num }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ query }}&proceso_id={{ selected_proceso_id }}&distrito_id={{ selected_distrito_id }}&centro_id={{ selected_centro_id }}" class="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 font-semibold transition-colors">Siguiente &rarr;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

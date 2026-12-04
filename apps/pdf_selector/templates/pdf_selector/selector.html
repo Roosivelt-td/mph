@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>PDF Selector (PyMuPDF)</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Alpine.js -->
+    <script
+        defer
+        src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js">
+    </script>
+
+    <style>
+        [x-cloak] {
+            display: none !important;
+        }
+
+        body {
+            margin: 0;
+            padding: 15px;
+            background: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        /* =================================
+           TARJETAS
+        ================================= */
+
+        .page-card {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            transition: border-color .2s ease,
+                        background .2s ease,
+                        box-shadow .2s ease;
+        }
+
+        .page-card img {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        .page-card:hover {
+            border-color: #8bcce9;
+        }
+
+        /* =================================
+           CAPA DE SELECCIÓN
+        ================================= */
+
+        .selection-overlay {
+            opacity: 0;
+            transition: opacity .2s ease;
+        }
+
+        /* Mostrar check al pasar el mouse */
+
+        .page-card:hover .selection-overlay {
+            opacity: 1;
+        }
+
+        /* Mantener check si está seleccionado */
+
+        .page-card.selected .selection-overlay {
+            opacity: 1;
+        }
+
+        /* =================================
+           ESTADO SELECCIONADO
+        ================================= */
+
+        .page-card.selected {
+            border-color: #38a9d6;
+            background: #eaf7fd;
+            box-shadow: 0 3px 12px rgba(56,169,214,.15);
+        }
+
+        .page-card.selected .selection-overlay {
+            background: rgba(56,169,214,.38);
+        }
+
+        /* =================================
+           CHECK CENTRAL
+        ================================= */
+
+        .check-circle {
+            width: 58px;
+            height: 58px;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            border: 3px solid white;
+            border-radius: 50%;
+
+            background: #36a9d7;
+            color: white;
+
+            font-size: 34px;
+            font-weight: bold;
+
+            box-shadow: 0 3px 12px rgba(0,0,0,.2);
+
+            transition: transform .2s ease,
+                        opacity .2s ease;
+        }
+
+        /* Check suave al pasar el mouse */
+
+        .page-card:not(.selected):hover .check-circle {
+            opacity: .65;
+            transform: scale(.95);
+        }
+
+        /* Check marcado */
+
+        .page-card.selected .check-circle {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* =================================
+           NUMERACIÓN
+        ================================= */
+
+        .order-number {
+            font-size: 48px;
+            line-height: 1;
+
+            font-weight: 800;
+            color: white;
+
+            text-shadow: 0 2px 7px rgba(0,0,0,.5);
+        }
+
+        /* =================================
+           RESPONSIVE
+        ================================= */
+
+        @media (max-width: 640px) {
+
+            .check-circle {
+                width: 50px;
+                height: 50px;
+                font-size: 30px;
+            }
+
+            .order-number {
+                font-size: 40px;
+            }
+        }
+
+        /* En dispositivos táctiles no mostrar
+           el indicador de hover */
+
+        @media (hover: none) {
+
+            .page-card:not(.selected) .selection-overlay {
+                opacity: 0;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+<div
+    x-data="pdfSelector"
+    x-init="init()"
+    x-cloak
+    class="w-full pb-3 px-2"
+>
+    {% csrf_token %}
+
+    <!-- CARGA DE PDF (STANDALONE) -->
+    <div class="mb-6 p-8 bg-white rounded-2xl border border-slate-300 shadow-md text-center max-w-xl mx-auto mt-10" x-show="pages.length === 0">
+        <svg class="w-16 h-16 text-sky-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+        <h3 class="text-lg font-extrabold text-slate-800 mb-1">Selector de Páginas PDF (PyMuPDF)</h3>
+        <p class="text-xs text-slate-500 mb-4">Sube un archivo PDF (máx. 25MB) para previsualizar sus páginas y seleccionar las que necesitas.</p>
+        <input type="file" accept=".pdf" @change="uploadPdf($event)" class="w-full text-xs text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white hover:file:bg-sky-700 cursor-pointer">
+        <p class="text-xs font-bold text-sky-600 mt-2" x-text="loading ? 'Procesando PDF con PyMuPDF...' : ''"></p>
+    </div>
+
+    <!-- =================================
+         ACCIONES
+    ================================== -->
+
+    <div class="flex flex-wrap gap-2 mb-4" x-show="pages.length > 0">
+
+        <button
+            @click="selectAll()"
+            :disabled="accepted"
+            class="flex-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 cursor-pointer"
+        >
+            Todas
+        </button>
+
+        <button
+            @click="clearAll()"
+            :disabled="accepted"
+            class="flex-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 cursor-pointer"
+        >
+            Ninguna
+        </button>
+
+        <button
+            @click="invertAll()"
+            :disabled="accepted"
+            class="flex-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 cursor-pointer"
+        >
+            Invertir
+        </button>
+
+        <button
+            @click="pages = []; selected = []; token = ''; filename = ''"
+            class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+        >
+            🔄 Cambiar PDF
+        </button>
+
+    </div>
+
+
+    <!-- =================================
+         RESUMEN
+    ================================== -->
+
+    <div
+        class="mb-4 flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3"
+        x-show="pages.length > 0"
+    >
+
+        <span class="text-sm font-medium text-slate-600 uppercase">
+            Archivo: <strong class="text-sky-800 font-mono" x-text="filename"></strong>
+        </span>
+
+        <span
+            class="rounded-full bg-sky-100 px-3 py-1 text-sm font-bold text-sky-700"
+            x-text="selected.length"
+        ></span>
+
+    </div>
+
+
+    <!-- =================================
+         GALERÍA PDF
+    ================================== -->
+
+    <div
+        class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3"
+        x-show="pages.length > 0"
+    >
+
+        <template
+            x-for="(page, index) in pages"
+            :key="page.number"
+        >
+
+            <div
+                @click="toggle(index)"
+                @keydown.enter.prevent="toggle(index)"
+                @keydown.space.prevent="toggle(index)"
+                tabindex="0"
+                role="button"
+
+                :aria-pressed="isSelected(index)"
+
+                :class="isSelected(index) ? 'selected' : ''"
+
+                :aria-label="'Página ' + page.number"
+
+                :class="accepted ? 'cursor-default' : 'cursor-pointer'"
+
+                class="page-card relative overflow-hidden rounded-xl border-2 border-slate-200 bg-white p-1.5 focus:outline-none focus:ring-2 focus:ring-sky-300"
+            >
+
+                <!-- IMAGEN -->
+
+                <div class="relative overflow-hidden rounded-md bg-slate-100 flex items-center justify-center min-h-[220px]">
+
+                    <img
+                        :src="'data:image/png;base64,' + page.image"
+                        :alt="'Página ' + page.number"
+                        loading="lazy"
+                        class="max-h-[350px] object-contain mx-auto"
+                    >
+
+                    <!-- CAPA CENTRAL -->
+
+                    <div
+                        class="selection-overlay absolute inset-0 flex flex-col items-center justify-center gap-3 bg-sky-500/30"
+                    >
+
+                        <!-- CHECK -->
+
+                        <div class="check-circle">
+                            ✓
+                        </div>
+
+                        <!-- NÚMERO DE ORDEN -->
+
+                        <div
+                            x-show="isSelected(index)"
+                            x-text="order(index)"
+                            class="order-number"
+                        ></div>
+
+                    </div>
+
+                </div>
+
+                <!-- NÚMERO ORIGINAL -->
+
+                <div
+                    class="py-2 text-center text-base font-bold text-slate-600"
+                    x-text="'Página ' + page.number"
+                ></div>
+
+            </div>
+
+        </template>
+
+    </div>
+
+
+    <!-- =================================
+         BOTÓN ACEPTAR
+    ================================== -->
+
+    <div
+        class="sticky bottom-0 mt-5 border-t border-slate-100 bg-white py-3"
+        x-show="pages.length > 0"
+    >
+
+        <button
+            @click="accept()"
+
+            :disabled="selected.length === 0 || accepted"
+
+            class="w-full rounded-xl bg-sky-500 px-5 py-3 font-bold text-white shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:bg-slate-300 cursor-pointer"
+        >
+
+            <span x-show="!accepted">
+                Aceptar selección y adjuntar a la Mesa (<span x-text="selected.length"></span> págs)
+            </span>
+
+            <span x-show="accepted">
+                Selección enviada ✓
+            </span>
+
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- =====================================
+     ALPINE.JS
+====================================== -->
+
+<script>
+
+document.addEventListener('alpine:init', () => {
+
+    Alpine.data('pdfSelector', () => ({
+
+        // =================================
+        // ESTADOS
+        // =================================
+
+        pages: [],
+
+        selected: [],
+
+        accepted: false,
+        loading: false,
+        token: '',
+        filename: '',
+
+
+        // =================================
+        // INICIALIZACIÓN
+        // =================================
+
+        init() {
+
+            window.addEventListener('message', (event) => {
+
+                const data = event.data;
+
+                if (data?.type !== 'streamlit:render') {
+                    return;
+                }
+
+                this.pages = data.args.pages || [];
+
+                this.selected = [
+                    ...(data.args.selected || [])
+                ];
+
+                this.accepted = Boolean(
+                    data.args.accepted
+                );
+
+                this.$nextTick(() => {
+                    this.updateHeight();
+                });
+
+            });
+
+            // Registrar componente en Streamlit
+
+            window.parent.postMessage({
+
+                isStreamlitMessage: true,
+
+                type: 'streamlit:componentReady',
+
+                apiVersion: 1
+
+            }, '*');
+
+        },
+
+
+        // =================================
+        // UPLOAD PDF (DJANGO)
+        // =================================
+
+        uploadPdf(event) {
+            let file = event.target.files[0];
+            if (!file) return;
+            this.loading = true;
+            this.accepted = false;
+            let formData = new FormData();
+            formData.append('file', file);
+
+            let csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value
+                || document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1]
+                || '';
+
+            fetch('/pdf-selector/upload/', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-CSRFToken': csrfToken }
+            })
+            .then(async res => {
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.error || 'Error al subir PDF');
+                }
+                return data;
+            })
+            .then(data => {
+                this.loading = false;
+                if (data.success) {
+                    this.token = data.token;
+                    this.filename = data.filename;
+                    this.pages = data.pages || [];
+                    this.selected = this.pages.map((p, i) => i);
+                    this.accepted = false;
+                } else {
+                    alert(data.error || 'Error al subir PDF');
+                }
+            })
+            .catch(err => {
+                this.loading = false;
+                console.error(err);
+                alert(err.message || 'Error de conexión con el servidor');
+            });
+        },
+
+
+        // =================================
+        // SELECCIONAR / DESELECCIONAR
+        // =================================
+
+        toggle(index) {
+
+            if (this.accepted) return;
+
+            const position = this.selected.indexOf(index);
+
+            if (position !== -1) {
+
+                this.selected.splice(position, 1);
+
+            } else {
+
+                this.selected.push(index);
+
+            }
+
+            // IMPORTANTE:
+            // No enviar información a Streamlit.
+            // Todo se actualiza localmente.
+
+        },
+
+
+        // =================================
+        // COMPROBAR SELECCIÓN
+        // =================================
+
+        isSelected(index) {
+
+            return this.selected.includes(index);
+
+        },
+
+
+        // =================================
+        // ORDEN DE SELECCIÓN
+        // =================================
+
+        order(index) {
+
+            return this.selected.indexOf(index) + 1;
+
+        },
+
+
+        // =================================
+        // SELECCIONAR TODAS
+        // =================================
+
+        selectAll() {
+
+            if (this.accepted) return;
+
+            this.selected = this.pages.map(
+                (page, index) => index
+            );
+
+        },
+
+
+        // =================================
+        // DESELECCIONAR TODAS
+        // =================================
+
+        clearAll() {
+
+            if (this.accepted) return;
+
+            this.selected = [];
+
+        },
+
+
+        // =================================
+        // INVERTIR SELECCIÓN
+        // =================================
+
+        invertAll() {
+
+            if (this.accepted) return;
+
+            const previous = [...this.selected];
+
+            this.selected = this.pages
+                .map((page, index) => index)
+                .filter(index => !previous.includes(index));
+
+        },
+
+
+        // =================================
+        // ACEPTAR SELECCIÓN
+        // =================================
+
+        accept() {
+
+            if (
+                this.selected.length === 0 ||
+                this.accepted
+            ) {
+                return;
+            }
+
+            // Bloquear nuevas modificaciones
+            this.accepted = true;
+
+            // Streamlit support
+            try {
+                window.parent.postMessage({
+                    isStreamlitMessage: true,
+                    type: 'streamlit:setComponentValue',
+                    value: {
+                        accepted: true,
+                        selected: [...this.selected]
+                    }
+                }, '*');
+            } catch(e) {}
+
+            // Django Standalone Export / Modal iframe support
+            if (this.token) {
+                let csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value
+                    || document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1]
+                    || '';
+
+                fetch('/pdf-selector/export/', {
+                    method: 'POST',
+                    body: JSON.stringify({ token: this.token, selected: this.selected }),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    }
+                })
+                .then(async res => {
+                    if (!res.ok) {
+                        let errMsg = 'Error al exportar PDF';
+                        try {
+                            const errData = await res.json();
+                            if (errData.error) errMsg = errData.error;
+                        } catch (e) {}
+                        throw new Error(errMsg);
+                    }
+                    return res.blob();
+                })
+                .then(blob => {
+                    let reader = new FileReader();
+                    let self = this;
+                    reader.onload = function(e) {
+                        window.parent.postMessage({
+                            type: 'django-pdf-selected',
+                            filename: self.filename || 'acta_recortada.pdf',
+                            dataUrl: e.target.result
+                        }, '*');
+                        window.parent.postMessage({
+                            type: 'close-pdf-iframe'
+                        }, '*');
+                    };
+                    reader.readAsDataURL(blob);
+                })
+                .catch(err => {
+                    console.error('Error al exportar PDF', err);
+                    alert(err.message || 'Error al exportar PDF');
+                    this.accepted = false;
+                });
+            }
+
+        },
+
+
+        // =================================
+        // ALTURA DEL COMPONENTE
+        // =================================
+
+        updateHeight() {
+
+            window.parent.postMessage({
+
+                isStreamlitMessage: true,
+
+                type: 'streamlit:setFrameHeight',
+
+                height: document.body.scrollHeight + 20
+
+            }, '*');
+
+        }
+
+    }));
+
+});
+
+</script>
+
+</body>
+</html>
