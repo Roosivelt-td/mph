@@ -259,6 +259,10 @@
                     <label class="block font-bold text-gray-700 uppercase mb-1">Contraseña *</label>
                     <input type="password" name="password" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 font-medium outline-none">
                 </div>
+                <div>
+                    <label class="block font-bold text-red-700 uppercase mb-1">Su Contraseña de Administrador (Confirmación) *</label>
+                    <input type="password" name="admin_password" required placeholder="Ingrese su contraseña actual para autorizar" class="w-full border border-red-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-red-500 font-medium outline-none bg-red-50/50">
+                </div>
 
                 <!-- Checkboxes de Autorizaciones Individuales -->
                 <div class="space-y-2 border-t pt-3">
@@ -324,6 +328,12 @@
                             * Motivo / Justificación del Cambio (Obligatorio)
                         </label>
                         <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                    <div>
+                        <label class="block font-black text-blue-950 uppercase text-[10px] mb-1">
+                            🔑 Contraseña de su cuenta Admin (Confirmación) *
+                        </label>
+                        <input type="password" name="admin_password" required placeholder="Ingrese su contraseña actual" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none">
                     </div>
                 </div>
 
@@ -403,6 +413,12 @@
                             * Motivo / Justificación de la Eliminación (Obligatorio)
                         </label>
                         <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Escriba la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🔑 Contraseña de su cuenta Admin (Confirmación) *
+                        </label>
+                        <input type="password" name="admin_password" required placeholder="Ingrese su contraseña actual" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none">
                     </div>
                 </div>
 

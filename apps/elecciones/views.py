@@ -3217,6 +3217,12 @@ def usuarios_list(request):
         raise PermissionDenied("Solo el superadministrador puede acceder a la gestión de usuarios y permisos.")
 
     if request.method == 'POST':
+        admin_password = request.POST.get('admin_password', '').strip()
+        is_valid_pwd = request.user.check_password(admin_password) if request.user.has_usable_password() else (admin_password == request.user.username)
+        if not is_valid_pwd:
+            messages.error(request, 'Contraseña de administrador incorrecta. Operación cancelada por seguridad.')
+            return redirect('usuarios_list')
+
         action = request.POST.get('action_type', 'create_user')
         if action == 'create_user':
             username = request.POST.get('username', '').strip()
@@ -3233,7 +3239,15 @@ def usuarios_list(request):
                 else:
                     user = User.objects.create_user(username=username, email=email, password=password)
                     assign_user_crud_permissions(user, can_add, can_change, can_delete, can_view)
-                    log_audit(request, 'CREACION', 'User', user.id, f"Creación de usuario: {username} (Permisos: Crear={can_add}, Editar={can_change}, Eliminar={can_delete}, Ver={can_view})")
+
+                    permisos_str = []
+                    if can_add: permisos_str.append("Registrar")
+                    if can_change: permisos_str.append("Editar")
+                    if can_delete: permisos_str.append("Eliminar")
+                    if can_view: permisos_str.append("Ver")
+                    permisos_desc = ", ".join(permisos_str) if permisos_str else "Ninguno"
+
+                    log_audit(request, 'CREACION', 'User', user.id, f"Registro del usuario autorizado: {username} (Permisos asignados: {permisos_desc})")
                     messages.success(request, f'Usuario "{username}" registrado con autorizaciones CRUD personalizadas.')
             else:
                 messages.error(request, 'Ingrese el nombre de usuario y la contraseña.')
@@ -3304,6 +3318,12 @@ def usuario_update(request, pk):
         raise PermissionDenied("Solo el superadministrador puede modificar usuarios y permisos.")
     user = get_object_or_404(User, pk=pk)
     if request.method == 'POST':
+        admin_password = request.POST.get('admin_password', '').strip()
+        is_valid_pwd = request.user.check_password(admin_password) if request.user.has_usable_password() else (admin_password == request.user.username)
+        if not is_valid_pwd:
+            messages.error(request, 'Contraseña de administrador incorrecta. Operación cancelada por seguridad.')
+            return redirect('usuarios_list')
+
         username = request.POST.get('username', '').strip()
         email = request.POST.get('email', '').strip()
         password = request.POST.get('password', '').strip()
@@ -3320,7 +3340,7 @@ def usuario_update(request, pk):
                 user.set_password(password)
             user.save()
             assign_user_crud_permissions(user, can_add, can_change, can_delete, can_view)
-            log_audit(request, 'MODIFICACION', 'User', user.id, f"Actualización de usuario y autorizaciones CRUD: {username}")
+            log_audit(request, 'MODIFICACION', 'User', user.id, f"Actualización de datos y permisos del usuario: {username}")
             messages.success(request, f'Autorizaciones del usuario "{username}" actualizadas correctamente.')
         else:
             messages.error(request, 'El nombre de usuario es obligatorio.')
@@ -3331,12 +3351,18 @@ def usuario_delete(request, pk):
         raise PermissionDenied("Solo el superadministrador puede eliminar usuarios.")
     user = get_object_or_404(User, pk=pk)
     if request.method == 'POST':
+        admin_password = request.POST.get('admin_password', '').strip()
+        is_valid_pwd = request.user.check_password(admin_password) if request.user.has_usable_password() else (admin_password == request.user.username)
+        if not is_valid_pwd:
+            messages.error(request, 'Contraseña de administrador incorrecta. Operación cancelada por seguridad.')
+            return redirect('usuarios_list')
+
         if user == request.user:
             messages.error(request, 'No puedes eliminar tu propia cuenta de usuario activa.')
         else:
             uname = user.username
             user.delete()
-            log_audit(request, 'ELIMINACION', 'User', pk, f"Eliminación de usuario: {uname}")
+            log_audit(request, 'ELIMINACION', 'User', pk, f"Baja / eliminación del usuario: {uname}")
             messages.success(request, f'Usuario "{uname}" eliminado correctamente.')
     return redirect('usuarios_list')
 
