@@ -32,21 +32,27 @@ El sistema cuenta con una interfaz moderna, limpia y altamente responsiva diseñ
 - **Métricas KPI en Tiempo Real**: Visualización de Electores Hábiles, Centros Poblados, Mesas Procesadas y Porcentaje de Participación.
 - **Gráficos Estadísticos**: Distribución del voto emitido (válidos, blancos, nulos e impugnados), avance de actas procesadas en formato circular y ranking del Top 10 de listas ganadoras.
 
-![Dashboard Principal](screenshots/img1.png)
+<p align="center">
+  <img src="screenshots/img1.png" width="75%" alt="Dashboard Principal">
+</p>
 
 ---
 
 ### 🗺️ B. Detalle del Proceso Electoral y Distritos
 - Panel de control por distrito participante con conteo de centros poblados habilitados, estado del proceso y accesos rápidos a las jurisdicciones electorales.
 
-![Detalle del Proceso](screenshots/img2.png)
+<p align="center">
+  <img src="screenshots/img2.png" width="75%" alt="Detalle del Proceso">
+</p>
 
 ---
 
 ### 🏘️ C. Gestión de Centros Poblados por Distrito
 - Listado de centros poblados (ej. Arizona, Jatumpampa, Occollo, Paccha) indicando el estado de cómputo, número de mesas y partidos políticos inscritos.
 
-![Centros Poblados](screenshots/img3.png)
+<p align="center">
+  <img src="screenshots/img3.png" width="75%" alt="Centros Poblados">
+</p>
 
 ---
 
@@ -55,7 +61,9 @@ El sistema cuenta con una interfaz moderna, limpia y altamente responsiva diseñ
 - **Mesas Electorales y Actas**: Escrutinio por mesa con inserción individual de votos por partido y cálculo automático y bloqueado de Votos Válidos.
 - **Registros de Documentos y Archivos**: Cuadros en formato de tarjetas (grid) para adjuntar y administrar archivos de todo tipo (Excel, Word, PDF, imágenes) con descripción y opciones de control.
 
-![Detalle de Centro Poblado](screenshots/img4.png)
+<p align="center">
+  <img src="screenshots/img4.png" width="75%" alt="Detalle de Centro Poblado">
+</p>
 
 ---
 
