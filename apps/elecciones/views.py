@@ -3290,7 +3290,7 @@ def usuarios_list(request):
                 messages.error(request, 'Ingrese el nombre de usuario y la contraseña.')
         return redirect('usuarios_list')
 
-    users = list(User.objects.all().order_by('username'))
+    users = list(User.objects.filter(is_superuser=False).order_by('username'))
 
     # 1. Chart 1: Creaciones (Registros) por usuario
     c_total = RegistroAuditoria.objects.filter(accion='CREACION').count()
