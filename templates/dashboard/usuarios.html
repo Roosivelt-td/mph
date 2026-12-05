@@ -34,9 +34,11 @@
             <h1 class="text-xl font-extrabold text-gray-900">Gestión de Usuarios y Autorizaciones</h1>
             <p class="text-xs text-gray-500 mt-0.5">Asignación de permisos individuales (Registrar, Editar, Eliminar, Ver) y gráficos de movimiento por usuario.</p>
         </div>
+        {% if request.user.is_superuser %}
         <button type="button" @click="addUserModal = true" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer shrink-0 flex items-center gap-1.5">
             <span>+ Agregar Usuario Autorizado</span>
         </button>
+        {% endif %}
     </div>
 
     <!-- 3 SEPARATE CIRCULAR CHARTS (Uno para Registrar, Uno para Editar, Uno para Eliminar) -->
@@ -209,6 +211,7 @@
                         </td>
 
                         <td class="px-6 py-4 text-right space-x-2">
+                            {% if request.user.is_superuser %}
                             <button type="button"
                                     @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}', email: '{{ item.usuario.email|default:''|escapejs }}', can_add: {% if item.can_add %}true{% else %}false{% endif %}, can_change: {% if item.can_change %}true{% else %}false{% endif %}, can_delete: {% if item.can_delete %}true{% else %}false{% endif %}, can_view: {% if item.can_view %}true{% else %}false{% endif %} }; editUserModal = true"
                                     class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs transition-colors">
@@ -219,6 +222,9 @@
                                     class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs transition-colors">
                                 Eliminar
                             </button>
+                            {% else %}
+                            <span class="text-gray-400 italic text-[11px]">Solo lectura</span>
+                            {% endif %}
                         </td>
                     </tr>
                     {% empty %}

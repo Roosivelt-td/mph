@@ -79,6 +79,7 @@ urlpatterns = [
 
     # Proceso de pdf y resoluciones
     path('pdf-selector/', include('apps.pdf_selector.urls')),
+    path('accounts/', include('allauth.urls')),
     path('', include('apps.plantillas.resoluciones.urls')),
 ]
 

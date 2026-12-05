@@ -9,3 +9,6 @@ whitenoise
 pypdf
 PyMuPDF>=1.24,<2.0
 python-docx
+django-allauth
+requests
+dj-database-url

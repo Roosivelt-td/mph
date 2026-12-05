@@ -7,6 +7,7 @@ from django.core.files.storage import default_storage
 from django.utils.text import slugify
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum, Q, Subquery, OuterRef, IntegerField
 from django.db.models.functions import Cast
 from django.template.loader import render_to_string
@@ -262,8 +263,8 @@ def dashboard_resumen(request):
         'partidos_votos_json': partidos_votos_json,
         'distritos_names_json': distritos_names_json,
         'distritos_avance_json': distritos_avance_json,
-        'distritos_validos_json': distritos_validos_list,
-        'distritos_blancos_nulos_json': distritos_blancos_nulos_list,
+        'distritos_validos_json': distritos_validos_json,
+        'distritos_blancos_nulos_json': distritos_blancos_nulos_json,
         'ultimas_auditorias': RegistroAuditoria.objects.all().select_related('usuario').order_by('-fecha_creacion')[:5],
     })
 
@@ -3212,6 +3213,9 @@ def assign_user_crud_permissions(user, can_add, can_change, can_delete, can_view
 
 # --- USUARIOS Y ANALÍTICA DE ACTIVIDAD DE AUDITORÍA POR OPERACIÓN CRUD ---
 def usuarios_list(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied("Solo el superadministrador puede acceder a la gestión de usuarios y permisos.")
+
     if request.method == 'POST':
         action = request.POST.get('action_type', 'create_user')
         if action == 'create_user':
@@ -3296,6 +3300,8 @@ def usuarios_list(request):
     })
 
 def usuario_update(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied("Solo el superadministrador puede modificar usuarios y permisos.")
     user = get_object_or_404(User, pk=pk)
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
@@ -3321,6 +3327,8 @@ def usuario_update(request, pk):
     return redirect('usuarios_list')
 
 def usuario_delete(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied("Solo el superadministrador puede eliminar usuarios.")
     user = get_object_or_404(User, pk=pk)
     if request.method == 'POST':
         if user == request.user:
