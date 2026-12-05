@@ -41,7 +41,7 @@
                         <th class="px-6 py-3 text-left font-medium">Acción</th>
                         <th class="px-6 py-3 text-left font-medium">Módulo / Entidad</th>
                         <th class="px-6 py-3 text-left font-medium">Detalles del cambio</th>
-                        <th class="px-6 py-3 text-left font-medium">Dirección IP</th>
+                        <th class="px-6 py-3 text-left font-medium">Dirección IP y Dispositivo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200 bg-white">
@@ -56,7 +56,10 @@
                         </td>
                         <td class="px-6 py-4 text-xs text-gray-800 font-extrabold">{{ r.entidad_nombre|default:r.modelo }}</td>
                         <td class="px-6 py-4 text-xs text-gray-600">{{ r.detalles }}</td>
-                        <td class="px-6 py-4 text-xs text-gray-500 font-mono">{{ r.direccion_ip|default:"--" }}</td>
+                        <td class="px-6 py-4 text-xs font-mono">
+                            <div class="text-gray-900 font-bold">{{ r.direccion_ip|default:"--" }}</div>
+                            <div class="text-gray-500 text-[10px] font-sans font-medium mt-0.5">{{ r.navegador_so|default:"Desconocido" }}</div>
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>

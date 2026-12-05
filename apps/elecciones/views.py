@@ -35,17 +35,54 @@ def is_valid_dni(dni):
     dni_str = str(dni).strip()
     return dni_str.isdigit() and len(dni_str) == 8
 
+def parse_user_agent(ua_string):
+    if not ua_string:
+        return "Desconocido"
+    so = "Desconocido"
+    if "Windows NT 10" in ua_string or "Windows NT 11" in ua_string or "Windows" in ua_string:
+        so = "Windows"
+    elif "Macintosh" in ua_string or "Mac OS X" in ua_string:
+        so = "macOS"
+    elif "Android" in ua_string:
+        so = "Android"
+    elif "iPhone" in ua_string or "iPad" in ua_string:
+        so = "iOS"
+    elif "Linux" in ua_string:
+        so = "Linux"
+
+    navegador = "Navegador web"
+    if "Firefox" in ua_string:
+        navegador = "Firefox"
+    elif "Edg/" in ua_string:
+        navegador = "Edge"
+    elif "Chrome" in ua_string:
+        navegador = "Chrome"
+    elif "Safari" in ua_string:
+        navegador = "Safari"
+
+    return f"{so} / {navegador}"
+
 def log_audit(request, accion, modelo, objeto_id, detalles):
     try:
         user = request.user if request.user.is_authenticated else None
-        ip = request.META.get('REMOTE_ADDR')
+
+        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+        if x_forwarded_for:
+            ip = x_forwarded_for.split(',')[0].strip()
+        else:
+            ip = request.META.get('REMOTE_ADDR')
+
+        ua_string = request.META.get('HTTP_USER_AGENT', '')
+        navegador_so = parse_user_agent(ua_string)
+
         RegistroAuditoria.objects.create(
             usuario=user,
             accion=accion,
             modelo=modelo,
             objeto_id=str(objeto_id),
             detalles=detalles,
-            direccion_ip=ip
+            direccion_ip=ip,
+            navegador_so=navegador_so
         )
     except Exception as e:
         print(f"Audit log error: {e}")

@@ -14,6 +14,8 @@ class RegistroAuditoria(models.Model):
     objeto_id = models.CharField(max_length=100, blank=True, null=True, verbose_name="ID de Objeto")
     detalles = models.TextField(verbose_name="Detalles del cambio")
     direccion_ip = models.GenericIPAddressField(blank=True, null=True, verbose_name="Dirección IP")
+    navegador_so = models.CharField(max_length=255, blank=True, null=True, verbose_name="Dispositivo / Sistema Operativo")
+    ubicacion = models.CharField(max_length=150, blank=True, null=True, verbose_name="Ubicación estimada")
     fecha_creacion = models.DateTimeField(auto_now_add=True, verbose_name="Fecha y Hora")
 
     def __str__(self):
