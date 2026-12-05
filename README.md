@@ -26,28 +26,36 @@ El sistema sigue una arquitectura modular desacoplada en aplicaciones (`apps`) e
 
 ## 🖼️ 2. Interfaz Gráfica y Vistas Principales (UI Gallery)
 
-El sistema cuenta con una interfaz moderna, limpia y altamente responsiva diseñada con **Tailwind CSS v4** y **Alpine.js**. A continuación se presenta el recorrido visual de las pantallas principales del sistema:
+El sistema cuenta con una interfaz moderna, limpia y altamente responsiva diseñada con **Tailwind CSS v4** y **Alpine.js**. A continuación se presentan las capturas de pantalla de las pantallas principales del sistema:
 
-````carousel
-### 📊 Dashboard Principal (Resumen del Sistema)
+### 📊 A. Dashboard Principal (Resumen del Sistema)
 - **Métricas KPI en Tiempo Real**: Visualización de Electores Hábiles, Centros Poblados, Mesas Procesadas y Porcentaje de Participación.
 - **Gráficos Estadísticos**: Distribución del voto emitido (válidos, blancos, nulos e impugnados), avance de actas procesadas en formato circular y ranking del Top 10 de listas ganadoras.
+
 ![Dashboard Principal](screenshots/img1.png)
-<!-- slide -->
-### 🗺️ Detalle del Proceso Electoral y Distritos
+
+---
+
+### 🗺️ B. Detalle del Proceso Electoral y Distritos
 - Panel de control por distrito participante con conteo de centros poblados habilitados, estado del proceso y accesos rápidos a las jurisdicciones electorales.
+
 ![Detalle del Proceso](screenshots/img2.png)
-<!-- slide -->
-### 🏘️ Gestión de Centros Poblados por Distrito
+
+---
+
+### 🏘️ C. Gestión de Centros Poblados por Distrito
 - Listado de centros poblados (ej. Arizona, Jatumpampa, Occollo, Paccha) indicando el estado de cómputo, número de mesas y partidos políticos inscritos.
+
 ![Centros Poblados](screenshots/img3.png)
-<!-- slide -->
-### 🗳️ Panel Operativo de Resultados y Actas por Centro Poblado
+
+---
+
+### 🗳️ D. Panel Operativo de Resultados y Actas por Centro Poblado
 - **Padrón Electoral y Acta General (CCPP)**: Gestión de documentos oficiales con botones de visualización y edición protegida.
 - **Mesas Electorales y Actas**: Escrutinio por mesa con inserción individual de votos por partido y cálculo automático y bloqueado de Votos Válidos.
 - **Registros de Documentos y Archivos**: Cuadros en formato de tarjetas (grid) para adjuntar y administrar archivos de todo tipo (Excel, Word, PDF, imágenes) con descripción y opciones de control.
+
 ![Detalle de Centro Poblado](screenshots/img4.png)
-````
 
 ---
 
@@ -152,7 +160,7 @@ El código fuente oficial del proyecto se encuentra alojado en GitHub:
 ### 📋 Estrategia de Trabajo Colaborativo (Git Workflow)
 Para trabajar de forma ordenada sobre el repositorio, se seguirá el siguiente flujo:
 1. **Rama Principal (`main`)**: Contiene la versión estable y lista para producción del sistema electoral.
-2. **Ramas de Funcionalidad (`feature/*`)**: Para el development de nuevas características o mejoras (ej. `feature/votos-partidos`, `feature/pdf-selector`).
+2. **Ramas de Funcionalidad (`feature/*`)**: Para el desarrollo de nuevas características o mejoras (ej. `feature/votos-partidos`, `feature/pdf-selector`).
 3. **Ramas de Corrección (`fix/*`)**: Para solución de incidencias puntuales.
 
 ### 🔄 Comandos Básicos de Sincronización
