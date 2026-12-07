@@ -85,3 +85,4 @@ urlpatterns = [
 
 handler404 = 'apps.elecciones.views.custom_404'
 handler403 = 'apps.elecciones.views.custom_403'
+handler500 = 'apps.elecciones.views.custom_500'
