@@ -17,9 +17,9 @@ urlpatterns = [
     path('procesos/<slug:pk>/detalle/', views.proceso_detail, name='proceso_detail'),
     path('procesos/<slug:pk>/distritos/asignar/', views.proceso_distritos_assign, name='proceso_distritos_assign'),
     path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/', views.distrito_centros_list, name='distrito_centros_list'),
+    path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/asignar/', views.proceso_centros_assign, name='proceso_centros_assign'),
     path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/<slug:pk>/', views.centro_poblado_detail, name='proceso_distrito_centro_detail'),
     path('procesos/<slug:proceso_pk>/centros-poblados/<slug:pk>/', views.centro_poblado_detail, name='proceso_centro_detail'),
-    path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/asignar/', views.proceso_centros_assign, name='proceso_centros_assign'),
     path('procesos/<slug:pk>/editar/', views.proceso_update, name='proceso_update'),
     path('procesos/<slug:pk>/eliminar/', views.proceso_delete, name='proceso_delete'),
 

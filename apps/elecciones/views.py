@@ -8,7 +8,7 @@ from django.utils.text import slugify
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Sum, Q, Subquery, OuterRef, IntegerField
+from django.db.models import Count, Sum, Q, Subquery, OuterRef, IntegerField, Max
 from django.db.models.functions import Cast
 from django.template.loader import render_to_string
 from django.http import JsonResponse, HttpResponse
