@@ -77,6 +77,9 @@ if DATABASE_URL and not DEBUG:
     DATABASES = {
         "default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, ssl_require=True)
     }
+    DATABASES["default"]["OPTIONS"] = {
+        "options": "-c search_path=public"
+    }
 else:
     DATABASES = {
         "default": {
