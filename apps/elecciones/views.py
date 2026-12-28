@@ -8,10 +8,7 @@ from django.utils.text import slugify
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
-<<<<<<< HEAD
-=======
 from django.db import transaction
->>>>>>> 6109ad6 (actualizacion)
 from django.db.models import Count, Sum, Q, Subquery, OuterRef, IntegerField, Max
 from django.db.models.functions import Cast
 from django.template.loader import render_to_string
