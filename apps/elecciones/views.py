@@ -8,16 +8,91 @@ from django.utils.text import slugify
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
+<<<<<<< HEAD
+=======
+from django.db import transaction
+>>>>>>> 6109ad6 (actualizacion)
 from django.db.models import Count, Sum, Q, Subquery, OuterRef, IntegerField, Max
 from django.db.models.functions import Cast
 from django.template.loader import render_to_string
 from django.http import JsonResponse, HttpResponse
-from apps.elecciones.models import ProcesoElectoral
-from apps.territorio.models import Provincia, Distrito, CentroPoblado, DocumentoElectoral
+from django.urls import reverse
+from apps.elecciones.models import NombreProceso, ProcesoCentroPoblado, ProcesoElectoral
+from apps.territorio.models import Provincia, Distrito, CentroPoblado, Documento, TipoDocumento
+
+class DocumentoFileProxy:
+    def __init__(self, wrapper):
+        self.wrapper = wrapper
+
+    def save(self, name, content, save=True):
+        self.wrapper._pending_file = content
+        self.wrapper.nombre = name
+        if save:
+            self.wrapper.save()
+
+class DocumentoElectoralWrapper:
+    def __init__(self, *args, **kwargs):
+        self.nombre = kwargs.get('nombre', 'documento.pdf')
+        self.tipo = kwargs.get('tipo', 'OTRO')
+        self.clave = kwargs.get('clave', '')
+        self.cantidad_electores = kwargs.get('cantidad_electores', 0)
+        self.archivo = DocumentoFileProxy(self)
+        self._pending_file = None
+        self._doc_obj = None
+        self.pk = None
+        self.id = None
+
+    def save(self, *args, **kwargs):
+        tipo_nombre = 'Padrón Electoral' if self.tipo == 'PADRON' else ('Acta Electoral General' if self.tipo == 'ACTA_COMPLETA' else 'Documento')
+        tipo_doc, _ = TipoDocumento.objects.get_or_create(nombre=tipo_nombre)
+        file_to_save = self._pending_file if self._pending_file else None
+        if self._doc_obj:
+            self._doc_obj.nombre = self.nombre
+            if file_to_save:
+                self._doc_obj.archivo = file_to_save
+            self._doc_obj.tipo_documento = tipo_doc
+            self._doc_obj.save()
+        else:
+            self._doc_obj = Documento.objects.create(
+                nombre=self.nombre,
+                archivo=file_to_save,
+                tipo_documento=tipo_doc
+            )
+        self.pk = self._doc_obj.pk
+        self.id = self._doc_obj.id
+        self.archivo = self._doc_obj.archivo
+
+    def delete(self, *args, **kwargs):
+        if self._doc_obj:
+            self._doc_obj.delete()
+
+    @property
+    def url(self):
+        return self._doc_obj.archivo.url if self._doc_obj and self._doc_obj.archivo else ''
+
+    @classmethod
+    def objects_create(cls, **kwargs):
+        inst = cls(**kwargs)
+        inst.save()
+        return inst
+
+class DocumentoElectoralManager:
+    def create(self, **kwargs):
+        return DocumentoElectoralWrapper.objects_create(**kwargs)
+    def filter(self, *args, **kwargs):
+        return Documento.objects.none()
+
+class DocumentoElectoralProxy:
+    objects = DocumentoElectoralManager()
+
+    def __new__(cls, *args, **kwargs):
+        return DocumentoElectoralWrapper(*args, **kwargs)
+
+DocumentoElectoral = DocumentoElectoralProxy
 from apps.partidos.models import PartidoPolitico
-from apps.listas.models import IntegranteLista
-from apps.mesas.models import MesaElectoral
-from apps.actas.models import ActaElectoral, VotoPartidoMesa, get_upload_path_acta
+from apps.listas.models import IntegranteLista, TipoCargo
+from apps.mesas.models import MesaElectoral, Mesa
+from apps.actas.models import Votacion, VotacionPartido, get_upload_path_acta
 from apps.resultados.models import ConsolidadoCentroPoblado
 from apps.auditoria.models import RegistroAuditoria
 from django.contrib.auth.models import User, Group
@@ -34,6 +109,25 @@ def is_valid_dni(dni):
         return True
     dni_str = str(dni).strip()
     return dni_str.isdigit() and len(dni_str) == 8
+
+def parse_non_negative_int(value, field_label='El valor'):
+    if value is None or str(value).strip() == '':
+        return 0
+    s = str(value).strip()
+    if not re.fullmatch(r'\d+', s):
+        raise ValueError(f'{field_label} debe ser un número entero mayor o igual a 0 (no se permiten negativos ni decimales).')
+    return int(s)
+
+def parse_mesa_number(value):
+    s = str(value or '').strip()
+    if not s:
+        raise ValueError('El número de mesa es obligatorio.')
+    if not re.fullmatch(r'\d+', s):
+        raise ValueError('El número de mesa debe contener solo números enteros positivos (ej. 001, 002, 003).')
+    num_val = int(s)
+    if num_val < 1:
+        raise ValueError('El número de mesa debe ser un entero mayor a 0 (ej. 001, 002, 003).')
+    return f"{num_val:03d}"
 
 def parse_user_agent(ua_string):
     if not ua_string:
@@ -87,8 +181,11 @@ def log_audit(request, accion, modelo, objeto_id, detalles):
     except Exception as e:
         print(f"Audit log error: {e}")
 
+def prueba_view(request):
+    return render(request, 'prueba.html')
+
 def dashboard_resumen(request):
-    procesos = ProcesoElectoral.objects.all().order_by('-fecha_eleccion', '-id')
+    procesos = NombreProceso.objects.all().order_by('-fecha', '-id')
     proceso_id = request.GET.get('proceso_id')
 
     selected_proceso = None
@@ -102,9 +199,9 @@ def dashboard_resumen(request):
         selected_proceso = procesos.first()
 
     if selected_proceso:
-        distritos_qs = selected_proceso.distritos.all().select_related('provincia')
+        distritos_qs = Distrito.objects.filter(centros_poblados__procesos_centros__nombre_proceso=selected_proceso).distinct().select_related('provincia')
         centros_qs = CentroPoblado.objects.filter(distrito__in=distritos_qs).select_related('distrito')
-        mesas_qs = MesaElectoral.objects.filter(proceso=selected_proceso).select_related('acta')
+        mesas_qs = MesaElectoral.objects.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=selected_proceso).distinct()
 
         total_centros = centros_qs.count()
         total_mesas = mesas_qs.count()
@@ -121,8 +218,8 @@ def dashboard_resumen(request):
         total_electores = sum(m.electores_habiles for m in mesas_qs)
         for cp in centros_qs:
             if padron := getattr(cp, 'documento_padron', None):
-                if padron.cantidad_electores > 0:
-                    total_electores += padron.cantidad_electores - sum(m.electores_habiles for m in cp.mesas.filter(proceso=selected_proceso))
+                if hasattr(padron, 'cantidad_electores') and padron.cantidad_electores > 0:
+                    total_electores += padron.cantidad_electores - sum(m.electores_habiles for m in cp.mesas.all())
 
         pct_participacion = round((total_votos / total_electores * 100), 2) if total_electores > 0 else 0.0
         pct_validos = round((total_validos / total_votos * 100), 2) if total_votos > 0 else 0.0
@@ -136,10 +233,10 @@ def dashboard_resumen(request):
         partidos_qs = PartidoPolitico.objects.filter(proceso=selected_proceso).distinct()
         partidos_ranking = []
         for p in partidos_qs:
-            v_p = VotoPartidoMesa.objects.filter(
-                acta__mesa__proceso=selected_proceso,
-                partido=p
-            ).aggregate(total=Sum('votos'))['total'] or 0
+            v_p = VotacionPartido.objects.filter(
+                mesa__votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=selected_proceso,
+                partidos_politicos=p
+            ).aggregate(total=Sum('cantidad'))['total'] or 0
 
             pct_p = round((v_p / total_votos * 100), 2) if total_votos > 0 else 0.0
             partidos_ranking.append({
@@ -156,7 +253,7 @@ def dashboard_resumen(request):
         distritos_blancos_nulos_list = []
         for d in distritos_qs:
             c_d = centros_qs.filter(distrito=d)
-            m_d = mesas_qs.filter(centro_poblado__distrito=d)
+            m_d = mesas_qs.filter(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado__distrito=d)
             actas_d = sum(1 for m in m_d if hasattr(m, 'acta') and m.acta and m.acta.documento_pdf)
             v_val = sum(m.acta.votos_validos for m in m_d if hasattr(m, 'acta') and m.acta)
             v_bn = sum((m.acta.votos_blancos + m.acta.votos_nulos) for m in m_d if hasattr(m, 'acta') and m.acta)
@@ -173,27 +270,27 @@ def dashboard_resumen(request):
 
         top_ganadores_ranking = []
         for cp in centros_qs:
-            mesas_cp = list(cp.mesas.filter(proceso=selected_proceso).select_related('acta'))
+            mesas_cp = list(cp.mesas.all().filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=selected_proceso))
             v_realizados = sum((m.acta.votos_validos + m.acta.votos_blancos + m.acta.votos_nulos + m.acta.votos_impugnados) for m in mesas_cp if hasattr(m, 'acta') and m.acta)
 
             electores_cp = sum(m.electores_habiles for m in mesas_cp)
             if padron_cp := getattr(cp, 'documento_padron', None):
-                if padron_cp.cantidad_electores > 0:
+                if hasattr(padron_cp, 'cantidad_electores') and padron_cp.cantidad_electores > 0:
                     electores_cp = padron_cp.cantidad_electores
 
             partidos_cp = list(PartidoPolitico.objects.filter(
                 Q(proceso=selected_proceso, centro_poblado=cp) |
-                Q(integrantes__proceso=selected_proceso, integrantes__centro_poblado=cp)
+                Q(centro_poblado=cp)
             ).distinct())
 
             top_p = None
             top_v = -1
             for party in partidos_cp:
-                v_party = VotoPartidoMesa.objects.filter(
-                    acta__mesa__centro_poblado=cp,
-                    acta__mesa__proceso=selected_proceso,
-                    partido=party
-                ).aggregate(total=Sum('votos'))['total'] or 0
+                v_party = VotacionPartido.objects.filter(
+                    mesa__votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado=cp,
+                    mesa__votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=selected_proceso,
+                    partidos_politicos=party
+                ).aggregate(total=Sum('cantidad'))['total'] or 0
                 if v_party > top_v:
                     top_v = v_party
                     top_p = party
@@ -213,7 +310,7 @@ def dashboard_resumen(request):
 
         top_ganadores_ranking = sorted(top_ganadores_ranking, key=lambda x: x['porcentaje'], reverse=True)[:10]
 
-        consolidados = ConsolidadoCentroPoblado.objects.filter(proceso=selected_proceso).select_related('centro_poblado', 'centro_poblado__distrito', 'lista_ganadora')[:10]
+        consolidados = ConsolidadoCentroPoblado.objects.filter(proceso__proceso_centro_poblado__nombre_proceso=selected_proceso).select_related('centro_poblado', 'centro_poblado__distrito', 'lista_ganadora')[:10]
 
         partidos_names_json = json.dumps([p['partido'].nombre for p in partidos_ranking])
         partidos_votos_json = json.dumps([p['votos'] for p in partidos_ranking])
@@ -333,23 +430,17 @@ def procesos_list(request):
     if request.method == 'POST':
         try:
             nombre = request.POST.get('nombre')
-            departamento = request.POST.get('departamento', 'Ayacucho')
             municipalidad_provincial_id = request.POST.get('municipalidad_provincial_id')
-            descripcion = request.POST.get('descripcion', '')
             fecha_eleccion = request.POST.get('fecha_eleccion')
-            estado = request.POST.get('estado', 'Planificado')
 
             if nombre and municipalidad_provincial_id and fecha_eleccion:
                 provincia = Provincia.objects.get(pk=int(municipalidad_provincial_id))
-                proceso = ProcesoElectoral.objects.create(
+                proceso = NombreProceso.objects.create(
                     nombre=nombre.strip(),
-                    departamento=departamento.strip(),
-                    municipalidad_provincial=provincia,
-                    descripcion=descripcion.strip(),
-                    fecha_eleccion=fecha_eleccion,
-                    estado=estado
+                    fecha=fecha_eleccion,
+                    provincia=provincia
                 )
-                log_audit(request, 'CREACION', 'ProcesoElectoral', proceso.id, f"Registro del proceso electoral: {nombre} ({estado})")
+                log_audit(request, 'CREACION', 'NombreProceso', proceso.id, f"Registro del proceso electoral: {nombre}")
                 messages.success(request, 'Proceso electoral registrado correctamente.')
             else:
                 messages.error(request, 'Complete todos los campos obligatorios del proceso electoral.')
@@ -358,16 +449,16 @@ def procesos_list(request):
         return redirect('procesos_list')
 
     query = request.GET.get('q', '')
-    sort_by = request.GET.get('sort', '-fecha_eleccion')
+    sort_by = request.GET.get('sort', '-fecha')
 
-    procesos = ProcesoElectoral.objects.select_related('municipalidad_provincial').all()
+    procesos = NombreProceso.objects.select_related('provincia').all()
     if query:
-        procesos = procesos.filter(nombre__icontains=query) | procesos.filter(departamento__icontains=query) | procesos.filter(estado__icontains=query)
+        procesos = procesos.filter(nombre__icontains=query) | procesos.filter(provincia__nombre__icontains=query)
 
-    if sort_by in ['nombre', '-nombre', 'fecha_eleccion', '-fecha_eleccion', 'estado', '-estado']:
+    if sort_by in ['nombre', '-nombre', 'fecha', '-fecha']:
         procesos = procesos.order_by(sort_by)
     else:
-        procesos = procesos.order_by('-fecha_eleccion')
+        procesos = procesos.order_by('-fecha')
 
     paginator = Paginator(procesos, 10)
     page_number = request.GET.get('page')
@@ -382,50 +473,92 @@ def procesos_list(request):
     })
 
 def proceso_detail(request, pk):
+    if str(pk).isdigit():
+        proceso_obj = NombreProceso.objects.filter(pk=int(pk)).first()
+        if proceso_obj:
+            return redirect('proceso_detail', pk=proceso_obj.slug_nombre)
+        raise Http404("Proceso no encontrado")
+
     proceso = resolve_proceso(pk)
     if not proceso:
-        proceso = get_object_or_404(ProcesoElectoral, pk=pk) if str(pk).isdigit() else get_object_or_404(ProcesoElectoral, nombre__icontains=str(pk).replace('_', ' '))
-    distritos_participantes = proceso.distritos.prefetch_related('centros_poblados').all()
-    distritos_disponibles = Distrito.objects.filter(provincia=proceso.municipalidad_provincial)
+        raise Http404("Proceso no encontrado")
+    distritos_participantes = Distrito.objects.filter(centros_poblados__procesos_centros__nombre_proceso=proceso).distinct().prefetch_related('centros_poblados')
+    distritos_participantes_ids = list(distritos_participantes.values_list('id', flat=True))
+    distritos_disponibles = Distrito.objects.filter(provincia=proceso.provincia)
     return render(request, 'dashboard/proceso_detail.html', {
         'proceso': proceso,
         'distritos': distritos_participantes,
+        'distritos_participantes_ids': distritos_participantes_ids,
         'distritos_disponibles': distritos_disponibles
     })
 
 def proceso_distritos_assign(request, pk):
-    proceso = get_object_or_404(ProcesoElectoral, pk=pk)
+    if str(pk).isdigit():
+        proceso_obj = NombreProceso.objects.filter(pk=int(pk)).first()
+        if proceso_obj:
+            return redirect('proceso_distritos_assign', pk=proceso_obj.slug_nombre)
+        raise Http404("Proceso no encontrado")
+
+    proceso = resolve_proceso(pk)
+    if not proceso:
+        raise Http404("Proceso no encontrado")
     if request.method == 'POST':
         distritos_ids = request.POST.getlist('distritos_ids')
-        proceso.distritos.set(distritos_ids)
-        proceso.save()
-        log_audit(request, 'MODIFICACION', 'ProcesoElectoral', proceso.id, f"Actualización de distritos participantes en proceso: {proceso.nombre}")
+        distrito_ids_int = [int(d_id) for d_id in distritos_ids if str(d_id).isdigit()]
+
+        # Ensure every selected district has at least one centro poblado
+        for d_id in distrito_ids_int:
+            if not CentroPoblado.objects.filter(distrito_id=d_id).exists():
+                d = Distrito.objects.filter(pk=d_id).first()
+                if d:
+                    CentroPoblado.objects.create(distrito=d, nombre=d.nombre)
+
+        centros_en_distritos = CentroPoblado.objects.filter(distrito_id__in=distrito_ids_int)
+        existing_cp_ids = set(ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso).values_list('centro_poblado_id', flat=True))
+        target_cp_ids = set(centros_en_distritos.values_list('id', flat=True))
+
+        to_create = target_cp_ids - existing_cp_ids
+        to_delete = existing_cp_ids - target_cp_ids
+
+        if to_create:
+            cp_objs = CentroPoblado.objects.filter(id__in=to_create)
+            bulk_objs = [
+                ProcesoCentroPoblado(
+                    nombre_proceso=proceso,
+                    centro_poblado=cp,
+                    nombre=proceso.nombre,
+                    fecha=proceso.fecha,
+                    cantidad_padron=0
+                )
+                for cp in cp_objs
+            ]
+            ProcesoCentroPoblado.objects.bulk_create(bulk_objs)
+
+        if to_delete:
+            ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado_id__in=to_delete).delete()
+
+        log_audit(request, 'MODIFICACION', 'NombreProceso', proceso.id, f"Actualización de distritos participantes en proceso: {proceso.nombre}")
         messages.success(request, 'Distritos participantes actualizados correctamente.')
-    return redirect('proceso_detail', pk=pk)
+    return redirect('proceso_detail', pk=proceso.slug_nombre)
 
 def distrito_centros_list(request, proceso_pk, distrito_pk):
+    if str(proceso_pk).isdigit():
+        proceso_obj = NombreProceso.objects.filter(pk=int(proceso_pk)).first()
+        if proceso_obj:
+            return redirect('distrito_centros_list', proceso_pk=proceso_obj.slug_nombre, distrito_pk=distrito_pk)
+        raise Http404("Proceso no encontrado")
+
     proceso = resolve_proceso(proceso_pk)
     if not proceso:
-        proceso = get_object_or_404(ProcesoElectoral, pk=proceso_pk) if str(proceso_pk).isdigit() else get_object_or_404(ProcesoElectoral, nombre__icontains=str(proceso_pk).replace('_', ' '))
+        raise Http404("Proceso no encontrado")
 
     distrito = resolve_distrito(distrito_pk)
     if not distrito:
         distrito = get_object_or_404(Distrito, pk=distrito_pk) if str(distrito_pk).isdigit() else get_object_or_404(Distrito, nombre__icontains=str(distrito_pk).replace('_', ' '))
 
     centros_disponibles = CentroPoblado.objects.filter(distrito=distrito)
-    centros_habilitados = proceso.centros_poblados.filter(distrito=distrito).annotate(
-        mesas_count=Count('mesas', filter=Q(mesas__proceso=proceso), distinct=True),
-        total_electores=Subquery(
-            MesaElectoral.objects.filter(
-                centro_poblado=OuterRef('pk'),
-                proceso=proceso
-            ).values('centro_poblado').annotate(
-                total=Sum('electores_habiles')
-            ).values('total'),
-            output_field=IntegerField()
-        ),
-        partidos_count=Count('partidos', filter=Q(partidos__proceso=proceso), distinct=True)
-    )
+    centros_habilitados_ids = list(ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado__distrito=distrito).values_list('centro_poblado_id', flat=True))
+    centros_habilitados = CentroPoblado.objects.filter(id__in=centros_habilitados_ids)
 
     query = request.GET.get('q', '')
     if query:
@@ -436,165 +569,196 @@ def distrito_centros_list(request, proceso_pk, distrito_pk):
     page_obj = paginator.get_page(page_number)
 
     for cp in page_obj:
-        mesas_qs = MesaElectoral.objects.filter(centro_poblado=cp, proceso=proceso).select_related('acta')
+        proc_cp = ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado=cp).first()
+        pe_obj = ProcesoElectoral.objects.filter(proceso_centro_poblado=proc_cp).first() if proc_cp else None
 
-        t_electores = 0
-        t_validos = 0
-        t_blancos = 0
-        t_nulos = 0
-        t_impugnados = 0
+        mesas_qs = Mesa.objects.filter(
+            votaciones__proceso_electoral=pe_obj
+        ).distinct().prefetch_related('votaciones__documento_acta_individual', 'votaciones_partidos') if pe_obj else Mesa.objects.none()
+
+        total_electores = 0
+        total_validos = 0
+        total_blancos = 0
+        total_nulos = 0
+        total_impugnados = 0
+        mesas_data_list = []
 
         for m in mesas_qs:
-            t_electores += m.electores_habiles or 0
-            if hasattr(m, 'acta') and m.acta:
-                t_validos += m.acta.votos_validos or 0
-                t_blancos += m.acta.votos_blancos or 0
-                t_nulos += m.acta.votos_nulos or 0
-                t_impugnados += m.acta.votos_impugnados or 0
+            votacion = m.votaciones.filter(proceso_electoral=pe_obj).first() if pe_obj else m.votaciones.first()
+            habiles = votacion.cantidad_votantes if votacion else 300
+            v_bla = votacion.voto_blanco if votacion else 0
+            v_nul = votacion.voto_nulo if votacion else 0
+            v_imp = votacion.voto_impugnado if votacion else 0
 
-        if t_electores == 0 and cp.documento_padron:
-            t_electores = cp.documento_padron.cantidad_electores or 0
+            votos_partidos_dict = {}
+            v_val = 0
+            for vp in m.votaciones_partidos.all():
+                votos_partidos_dict[str(vp.partidos_politicos_id)] = vp.cantidad
+                v_val += vp.cantidad
 
-        t_votos = t_validos + t_blancos + t_nulos + t_impugnados
-        pct_part = (t_votos / t_electores * 100) if t_electores > 0 else 0
+            total_v_mesa = v_val + v_bla + v_nul + v_imp
+            pct_mesa = round((total_v_mesa / habiles * 100), 2) if habiles > 0 else 0.0
 
-        ganador_info = None
-        partidos_list = list(PartidoPolitico.objects.filter(
+            total_electores += habiles
+            total_validos += v_val
+            total_blancos += v_bla
+            total_nulos += v_nul
+            total_impugnados += v_imp
+
+            acta_ind = votacion.documento_acta_individual if votacion else None
+            acta_url = acta_ind.archivo.url if (acta_ind and acta_ind.archivo) else ''
+
+            mesas_data_list.append({
+                'id': str(m.id),
+                'numero_mesa': str(m.num_mesa),
+                'electores_habiles': habiles,
+                'electores': habiles,
+                'votos_validos': v_val,
+                'votos_blancos': v_bla,
+                'votos_nulos': v_nul,
+                'votos_impugnados': v_imp,
+                'total_votos': total_v_mesa,
+                'votos': total_v_mesa,
+                'pct_votaron': f"{pct_mesa:.2f}",
+                'acta_pdf': acta_url,
+                'acta_pdf_url': acta_url,
+                'votos_partidos': votos_partidos_dict
+            })
+
+        total_votos = total_validos + total_blancos + total_nulos + total_impugnados
+        pct_part = round((total_votos / total_electores * 100), 2) if total_electores > 0 else 0.0
+
+        partidos_qs = PartidoPolitico.objects.filter(
             Q(proceso=proceso, centro_poblado=cp) |
-            Q(integrantes__proceso=proceso, integrantes__centro_poblado=cp)
-        ).distinct())
-
-        if partidos_list and t_votos > 0:
-            top_partido = None
-            top_votos = -1
-            for p in partidos_list:
-                v_p = VotoPartidoMesa.objects.filter(
-                    acta__mesa__centro_poblado=cp,
-                    acta__mesa__proceso=proceso,
-                    partido=p
-                ).aggregate(total=Sum('votos'))['total'] or 0
-                if v_p > top_votos:
-                    top_votos = v_p
-                    top_partido = p
-            if top_partido and top_votos > 0:
-                pct_ganador = (top_votos / t_votos * 100) if t_votos > 0 else 0
-                ganador_info = {
-                    'nombre': top_partido.nombre,
-                    'siglas': top_partido.siglas or '',
-                    'votos': top_votos,
-                    'porcentaje_str': f"{pct_ganador:.2f}"
-                }
+            Q(centro_poblado__isnull=True, proceso=proceso)
+        ).distinct().order_by('orden', 'id')
 
         partidos_resultados_list = []
-        for p in partidos_list:
-            v_p = VotoPartidoMesa.objects.filter(
-                acta__mesa__centro_poblado=cp,
-                acta__mesa__proceso=proceso,
-                partido=p
-            ).aggregate(total=Sum('votos'))['total'] or 0
-            pct_p = (v_p / t_votos * 100) if t_votos > 0 else 0
+        votos_por_partido = {}
+        for m_d in mesas_data_list:
+            for pid, v_cnt in m_d['votos_partidos'].items():
+                votos_por_partido[pid] = votos_por_partido.get(pid, 0) + v_cnt
+
+        for p in partidos_qs:
+            v_p = votos_por_partido.get(str(p.id), 0)
+            pct_p = round((v_p / total_votos * 100), 2) if total_votos > 0 else 0.0
+            integrantes = list(p.integrantes.all())
+            alcalde_obj = next((i for i in integrantes if i.tipo_cargo and 'Alcalde' in i.tipo_cargo.cargo), integrantes[0] if integrantes else None)
+
             partidos_resultados_list.append({
-                'id': str(p.id),
                 'nombre': p.nombre,
                 'siglas': p.siglas or '',
-                'logo_url': p.logo.url if p.logo else '',
+                'logo': p.logo.url if p.logo else '',
                 'votos': v_p,
+                'porcentaje': f"{pct_p:.2f}",
                 'porcentaje_str': f"{pct_p:.2f}",
-                'is_winner': False
+                'alcalde': alcalde_obj.nombre if alcalde_obj else 'Por definir'
             })
-        partidos_resultados_list.sort(key=lambda x: x['votos'], reverse=True)
 
-        if partidos_resultados_list and partidos_resultados_list[0]['votos'] > 0:
-            partidos_resultados_list[0]['is_winner'] = True
+        ganador_res = max(partidos_resultados_list, key=lambda x: x['votos']) if partidos_resultados_list and any(x['votos'] > 0 for x in partidos_resultados_list) else None
+        max_votos = max((res['votos'] for res in partidos_resultados_list), default=0)
+        for res in partidos_resultados_list:
+            rel = (res['votos'] / max_votos * 100) if max_votos > 0 else 0.0
+            res['porcentaje_relativo'] = f"{rel:.2f}"
+        partidos_resultados_list = sorted(partidos_resultados_list, key=lambda x: x['votos'], reverse=True)
+
+        cp.calc_total_votos = total_votos
+        cp.calc_pct_participacion = f"{pct_part:.2f}"
+        cp.mesas_count = len(mesas_data_list)
+        cp.calc_electores = total_electores
+        cp.partidos_count = partidos_qs.count()
+        cp.calc_ganador = ganador_res
+
+        padron_doc = proc_cp.documentos if proc_cp else None
+        padron_url = padron_doc.archivo.url if (padron_doc and padron_doc.archivo) else ''
+        acta_gen_doc = cp.documento_acta_completa if hasattr(cp, 'documento_acta_completa') else None
+        acta_gen_url = acta_gen_doc.archivo.url if (acta_gen_doc and acta_gen_doc.archivo) else ''
 
         if cp.bloqueado:
-            estado_label = 'Terminada'
-            estado_badge_class = 'bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold'
-            estado_text = 'terminada'
-        elif cp.mesas_count > 0 or cp.partidos_count > 0 or t_votos > 0:
-            estado_label = 'En proceso'
-            estado_badge_class = 'bg-amber-100 text-amber-900 border border-amber-300 font-bold'
-            estado_text = 'en proceso'
+            cp.estado_label = 'Finalizado'
+            cp.estado_badge_class = 'bg-emerald-100 text-emerald-800 border-emerald-300 font-bold'
+            cp.estado_text = 'terminada'
+        elif cp.mesas_count > 0 or cp.partidos_count > 0:
+            cp.estado_label = 'En proceso'
+            cp.estado_badge_class = 'bg-blue-100 text-blue-800 border-blue-200 font-semibold'
+            cp.estado_text = 'en proceso'
         else:
-            estado_label = 'Habilitada'
-            estado_badge_class = 'text-emerald-600 font-medium'
-            estado_text = 'habilitada'
+            cp.estado_label = 'Habilitada'
+            cp.estado_badge_class = 'bg-gray-100 text-gray-700 border-gray-200 font-medium'
+            cp.estado_text = 'habilitada'
 
-        card_class = 'bg-white border-gray-200 shadow-xs hover:shadow-md'
-
-        mesas_actas_list = []
-        for m in mesas_qs:
-            acta_url = m.acta.documento_pdf.url if (hasattr(m, 'acta') and m.acta and m.acta.documento_pdf) else None
-            mesas_actas_list.append({
-                'numero_mesa': m.numero_mesa,
-                'electores': m.electores_habiles,
-                'votos': m.acta.total_votos if (hasattr(m, 'acta') and m.acta) else 0,
-                'acta_pdf_url': acta_url
-            })
-
-        padron_url = cp.documento_padron.archivo.url if (cp.documento_padron and cp.documento_padron.archivo) else None
-        acta_completa_url = cp.documento_acta_completa.archivo.url if (cp.documento_acta_completa and cp.documento_acta_completa.archivo) else None
-
-        cp.calc_electores = t_electores
-        cp.calc_total_votos = t_votos
-        cp.calc_validos = t_validos
-        cp.calc_blancos = t_blancos
-        cp.calc_nulos = t_nulos
-        cp.calc_impugnados = t_impugnados
-        cp.calc_pct_participacion = f"{pct_part:.2f}"
-        cp.calc_ganador = ganador_info
-        cp.estado_label = estado_label
-        cp.estado_badge_class = estado_badge_class
-        cp.estado_text = estado_text
-        cp.card_class = card_class
-        cp.acta_completa_url = acta_completa_url
-        cp.padron_url = padron_url
+        try:
+            detail_url = reverse('proceso_distrito_centro_detail', args=[proceso.slug_nombre, distrito.slug_nombre, cp.slug_nombre])
+        except Exception:
+            detail_url = '#'
 
         cp_modal_data = {
             'id': str(cp.id),
             'nombre': cp.nombre,
             'distrito': distrito.nombre,
             'ubigeo': cp.ubigeo or '--',
-            'electores': t_electores,
-            'total_votos': t_votos,
-            'validos': t_validos,
-            'blancos': t_blancos,
-            'nulos': t_nulos,
-            'impugnados': t_impugnados,
+            'electores': total_electores,
+            'total_votos': total_votos,
+            'validos': total_validos,
+            'blancos': total_blancos,
+            'nulos': total_nulos,
+            'impugnados': total_impugnados,
             'pct_participacion': f"{pct_part:.2f}",
-            'acta_pdf': acta_completa_url or '',
-            'padron_pdf': padron_url or '',
-            'consolidado_pdf': f"/procesos/{proceso.id}/distrito/{distrito.id}/centros-poblados/{cp.id}/consolidar-pdf/",
-            'detail_url': f"/procesos/{proceso.id}/distrito/{distrito.id}/centros-poblados/{cp.id}/",
+            'acta_pdf': acta_gen_url,
+            'padron_pdf': padron_url,
+            'consolidado_pdf': '#',
+            'bloqueado': bool(cp.bloqueado),
+            'detail_url': detail_url,
             'partidos': partidos_resultados_list,
-            'mesas': mesas_actas_list
+            'mesas': mesas_data_list
         }
         cp.cp_data_json = json.dumps(cp_modal_data)
-
-    centros_habilitados_ids = list(proceso.centros_poblados.filter(distrito=distrito).values_list('id', flat=True))
 
     return render(request, 'dashboard/distrito_centros.html', {
         'proceso': proceso,
         'distrito': distrito,
-        'page_obj': page_obj,
         'centros_disponibles': centros_disponibles,
+        'page_obj': page_obj,
+        'centros_habilitados': page_obj,
         'centros_habilitados_ids': centros_habilitados_ids,
         'query': query
     })
 
 def proceso_centros_assign(request, proceso_pk, distrito_pk):
-    proceso = get_object_or_404(ProcesoElectoral, pk=proceso_pk)
-    distrito = get_object_or_404(Distrito, pk=distrito_pk)
+    if str(proceso_pk).isdigit():
+        proceso_obj = NombreProceso.objects.filter(pk=int(proceso_pk)).first()
+        if proceso_obj:
+            return redirect('proceso_centros_assign', proceso_pk=proceso_obj.slug_nombre, distrito_pk=distrito_pk)
+        raise Http404("Proceso no encontrado")
+
+    proceso = resolve_proceso(proceso_pk)
+    if not proceso:
+        raise Http404("Proceso no encontrado")
+
+    distrito = resolve_distrito(distrito_pk)
+    if not distrito:
+        distrito = get_object_or_404(Distrito, pk=distrito_pk) if str(distrito_pk).isdigit() else get_object_or_404(Distrito, nombre__icontains=str(distrito_pk).replace('_', ' '))
+
     if request.method == 'POST':
         centros_ids = request.POST.getlist('centros_ids')
-        centros_del_distrito = list(CentroPoblado.objects.filter(distrito=distrito).values_list('id', flat=True))
-        proceso.centros_poblados.remove(*centros_del_distrito)
-        if centros_ids:
-            proceso.centros_poblados.add(*[int(cid) for cid in centros_ids])
-        proceso.save()
-        log_audit(request, 'MODIFICACION', 'ProcesoElectoral', proceso.id, f"Actualización de centros poblados participantes en distrito {distrito.nombre} para proceso: {proceso.nombre}")
+        centros_ids_int = [int(cid) for cid in centros_ids if str(cid).isdigit()]
+
+        centros_del_distrito_ids = list(CentroPoblado.objects.filter(distrito=distrito).values_list('id', flat=True))
+
+        ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado_id__in=centros_del_distrito_ids).exclude(centro_poblado_id__in=centros_ids_int).delete()
+
+        for cp_id in centros_ids_int:
+            cp = CentroPoblado.objects.filter(pk=cp_id, distrito=distrito).first()
+            if cp:
+                ProcesoCentroPoblado.objects.get_or_create(
+                    nombre_proceso=proceso,
+                    centro_poblado=cp,
+                    defaults={'nombre': proceso.nombre, 'fecha': proceso.fecha, 'cantidad_padron': 0}
+                )
+
+        log_audit(request, 'MODIFICACION', 'NombreProceso', proceso.id, f"Actualización de centros poblados participantes en distrito {distrito.nombre} para proceso: {proceso.nombre}")
         messages.success(request, f'Centros poblados habilitados correctamente para el distrito de {distrito.nombre}.')
-    return redirect('distrito_centros_list', proceso_pk=proceso_pk, distrito_pk=distrito_pk)
+    return redirect('distrito_centros_list', proceso_pk=proceso.slug_nombre, distrito_pk=distrito.slug_nombre)
 
 def proceso_update(request, pk):
     if request.method == 'POST':
@@ -647,16 +811,28 @@ def provincia_create(request):
             if nombre and is_valid_name(nombre):
                 provincia, created = Provincia.objects.get_or_create(
                     nombre=nombre.strip(),
-                    defaults={'departamento': departamento.strip() if departamento else 'Ayacucho'}
+                    defaults={'nomb_departamento': departamento.strip() if departamento else 'Ayacucho'}
                 )
                 if created:
                     log_audit(request, 'CREACION', 'Provincia', provincia.id, f"Registro de la provincia: {nombre} ({departamento})")
                     messages.success(request, f'Provincia "{nombre}" registrada correctamente.')
                 else:
                     messages.info(request, f'La provincia "{nombre}" ya se encontraba registrada.')
+
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({
+                        'status': 'success',
+                        'id': provincia.id,
+                        'nombre': provincia.nombre,
+                        'departamento': provincia.departamento
+                    })
             else:
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({'status': 'error', 'message': 'Nombre inválido'}, status=400)
                 messages.error(request, 'Ingrese un nombre de provincia válido (solo letras).')
         except Exception as e:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
             messages.error(request, f'Error al registrar la provincia: {str(e)}')
 
     referer = request.META.get('HTTP_REFERER')
@@ -674,9 +850,22 @@ def distritos_list(request):
                 distrito = Distrito.objects.create(provincia=provincia, nombre=nombre.strip())
                 log_audit(request, 'CREACION', 'Distrito', distrito.id, f"Registro del distrito: {nombre} ({provincia.nombre})")
                 messages.success(request, 'Distrito registrado correctamente.')
+
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({
+                        'status': 'success',
+                        'id': distrito.id,
+                        'nombre': distrito.nombre,
+                        'provincia_nombre': provincia.nombre,
+                        'departamento': provincia.departamento
+                    })
             else:
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({'status': 'error', 'message': 'Datos inválidos'}, status=400)
                 messages.error(request, 'Complete un nombre de distrito válido (solo letras) y seleccione la provincia.')
         except Exception as e:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
             messages.error(request, f'Error al registrar el distrito: {str(e)}')
         return redirect('distritos_list')
 
@@ -757,9 +946,23 @@ def centros_poblados_list(request):
                 cp = CentroPoblado.objects.create(distrito=distrito, nombre=nombre.strip(), ubigeo=ubigeo.strip())
                 log_audit(request, 'CREACION', 'CentroPoblado', cp.id, f"Registro del centro poblado: {nombre} (Distrito: {distrito.nombre})")
                 messages.success(request, 'Centro poblado registrado correctamente.')
+
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({
+                        'status': 'success',
+                        'id': cp.id,
+                        'nombre': cp.nombre,
+                        'distrito_nombre': distrito.nombre,
+                        'provincia_nombre': distrito.provincia.nombre,
+                        'ubigeo': cp.ubigeo or '--'
+                    })
             else:
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({'status': 'error', 'message': 'Datos inválidos'}, status=400)
                 messages.error(request, 'Complete un nombre de centro poblado válido (solo letras) y el distrito.')
         except Exception as e:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
             messages.error(request, f'Error al registrar el centro poblado: {str(e)}')
         return redirect('centros_poblados_list')
 
@@ -797,9 +1000,9 @@ def auto_consolidar_pdf_centro(centro, proceso=None):
     if not proceso:
         proceso = ProcesoElectoral.objects.filter(distritos=centro.distrito).first() or ProcesoElectoral.objects.first()
 
-    mesas_qs = MesaElectoral.objects.filter(centro_poblado=centro).select_related('acta').annotate(mesa_int=Cast('numero_mesa', IntegerField())).order_by('mesa_int', 'numero_mesa')
+    mesas_qs = centro.mesas.all().annotate(mesa_int=Cast('num_mesa', IntegerField())).order_by('mesa_int', 'num_mesa')
     if proceso:
-        mesas_qs = mesas_qs.filter(proceso=proceso)
+        mesas_qs = mesas_qs.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso)
 
     pdf_merger = PdfWriter()
     added_count = 0
@@ -854,9 +1057,9 @@ def centro_poblado_consolidar_pdf(request, pk, proceso_pk=None, distrito_pk=None
     if not proceso:
         proceso = ProcesoElectoral.objects.filter(distritos=centro.distrito).first() or ProcesoElectoral.objects.first()
 
-    mesas_qs = MesaElectoral.objects.filter(centro_poblado=centro).select_related('acta').annotate(mesa_int=Cast('numero_mesa', IntegerField())).order_by('mesa_int', 'numero_mesa')
+    mesas_qs = centro.mesas.all().annotate(mesa_int=Cast('num_mesa', IntegerField())).order_by('mesa_int', 'num_mesa')
     if proceso:
-        mesas_qs = mesas_qs.filter(proceso=proceso)
+        mesas_qs = mesas_qs.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso)
 
     pdf_merger = PdfWriter()
     added_count = 0
@@ -924,16 +1127,16 @@ def resolve_proceso(val):
         return None
     val_str = str(val).strip().lower()
     if val_str.isdigit():
-        return ProcesoElectoral.objects.filter(pk=int(val_str)).first()
-    for p in ProcesoElectoral.objects.all():
+        return NombreProceso.objects.filter(pk=int(val_str)).first()
+    for p in NombreProceso.objects.all():
         p_slug = p.slug_nombre.lower()
         if (p_slug == val_str or
             p_slug.replace('_', '') == val_str.replace('_', '') or
-            (f"mph{p.fecha_eleccion.year}".lower() == val_str if p.fecha_eleccion else False)):
+            (f"mph{p.fecha.year}".lower() == val_str if p.fecha else False)):
             return p
     clean_val = val_str.replace('_', ' ').strip()
     words = [w for w in clean_val.split() if len(w) > 2]
-    qs = ProcesoElectoral.objects.all()
+    qs = NombreProceso.objects.all()
     for w in words:
         qs = qs.filter(nombre__icontains=w)
     return qs.first()
@@ -1005,53 +1208,67 @@ def resolve_consolidado(val):
 def validate_centro_poblado_completion(centro, proceso=None):
     errors = []
 
-    # 1. Padrón Electoral PDF
+    # 1. Al menos un partido político registrado
+    if proceso:
+        partidos_qs = PartidoPolitico.objects.filter(
+            Q(proceso=proceso, centro_poblado=centro) |
+            Q(centro_poblado__isnull=True, proceso=proceso) |
+            Q(centro_poblado=centro)
+        ).distinct()
+    else:
+        partidos_qs = PartidoPolitico.objects.filter(centro_poblado=centro).distinct()
+
+    partidos_list = list(partidos_qs)
+    if not partidos_list:
+        errors.append("Debe registrar al menos un partido político en el centro poblado.")
+    else:
+        # 2. En cada partido: 1 alcalde y mínimo 3 a 6 regidores
+        for p in partidos_list:
+            integrantes = list(p.integrantes.all())
+            has_alcalde = any(i.tipo_cargo and 'Alcalde' in i.tipo_cargo.cargo for i in integrantes)
+            regidores_count = sum(1 for i in integrantes if i.tipo_cargo and 'Regidor' in i.tipo_cargo.cargo)
+
+            if not has_alcalde:
+                errors.append(f"El partido '{p.nombre}' no tiene registrado un Candidato a Alcalde.")
+            if not (3 <= regidores_count <= 6):
+                errors.append(f"El partido '{p.nombre}' tiene {regidores_count} regidor(es); debe tener un mínimo de 3 y un máximo de 6 regidores.")
+
+    # 3. Padrón electoral registrado
     if not centro.documento_padron or not centro.documento_padron.archivo:
-        errors.append("Falta adjuntar el archivo PDF del Padrón Electoral del centro poblado.")
+        errors.append("Falta registrar el Padrón Electoral oficial de este centro poblado.")
 
-    # 2. Al menos 1 mesa registrada
-    mesas_qs = MesaElectoral.objects.filter(centro_poblado=centro)
+    # 4. Acta electoral general completa registrada
+    if not centro.documento_acta_completa or not centro.documento_acta_completa.archivo:
+        errors.append("Falta registrar el Acta Electoral General Completa (CCPP).")
+
+    # 5. Mesas registradas con su acta electoral correspondiente y en orden correlativo (001, 002, 003...)
+    mesas_qs = Mesa.objects.filter(
+        votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado=centro
+    )
     if proceso:
-        mesas_qs = mesas_qs.filter(proceso=proceso)
-    if mesas_qs.count() == 0:
-        errors.append("Debe registrar al menos 1 mesa electoral para este centro poblado.")
+        mesas_qs = mesas_qs.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso)
+    mesas_qs = list(mesas_qs.distinct().prefetch_related('votaciones__documento_acta_individual'))
+
+    if not mesas_qs:
+        errors.append("Debe registrar al menos una mesa electoral.")
     else:
-        # 3. PDF de Actas de mesa para cada mesa registrada
-        for mesa in mesas_qs:
-            if not hasattr(mesa, 'acta') or not mesa.acta or not mesa.acta.documento_pdf:
-                errors.append(f"La Mesa N° {mesa.numero_mesa} no tiene registrado su archivo PDF de Acta de Mesa.")
+        mesa_nums = []
+        for m in mesas_qs:
+            num_str = str(m.num_mesa).strip()
+            if num_str.isdigit():
+                mesa_nums.append(int(num_str))
 
-    # 4. Al menos 1 candidato real registrado
-    total_candidatos = IntegranteLista.objects.filter(centro_poblado=centro).exclude(
-        nombres_apellidos__isnull=True
-    ).exclude(nombres_apellidos__exact='')
-    if proceso:
-        total_candidatos = total_candidatos.filter(proceso=proceso)
-    if total_candidatos.count() == 0:
-        errors.append("Debe registrar al menos un candidato en el centro poblado.")
+            # Verificar acta de mesa
+            votacion = m.votaciones.filter(proceso_electoral__proceso_centro_poblado__centro_poblado=centro).first() if proceso else m.votaciones.first()
+            acta_doc = votacion.documento_acta_individual if votacion else None
+            if not acta_doc or not acta_doc.archivo:
+                errors.append(f"La Mesa N° {m.num_mesa} no tiene registrada su acta electoral individual.")
 
-    # 5. Partidos políticos con candidatos (1 alcalde + mínimo 2 regidores)
-    partidos_qs = PartidoPolitico.objects.filter(
-        Q(proceso=proceso, centro_poblado=centro) |
-        Q(integrantes__proceso=proceso, integrantes__centro_poblado=centro)
-    ).distinct() if proceso else PartidoPolitico.objects.filter(centro_poblado=centro).distinct()
-
-    if partidos_qs.count() == 0:
-        errors.append("Debe registrar al menos un partido político con un candidato a Alcalde y mínimo 2 Regidores.")
-    else:
-        for partido in partidos_qs:
-            integrantes_partido = IntegranteLista.objects.filter(
-                centro_poblado=centro, partido=partido
-            ).exclude(nombres_apellidos__isnull=True).exclude(nombres_apellidos__exact='')
-            if proceso:
-                integrantes_partido = integrantes_partido.filter(proceso=proceso)
-            tiene_alcalde = integrantes_partido.filter(cargo__icontains='Alcalde').exists()
-            regidores_count = integrantes_partido.filter(cargo__icontains='Regidor').count()
-
-            if not tiene_alcalde:
-                errors.append(f"El partido '{partido.nombre}' no tiene registrado un candidato a Alcalde.")
-            if regidores_count < 2:
-                errors.append(f"El partido '{partido.nombre}' tiene {regidores_count} regidor(es) registrado(s) (Se requiere un mínimo de 2 regidores).")
+        if mesa_nums:
+            mesa_nums.sort()
+            expected = list(range(1, len(mesa_nums) + 1))
+            if mesa_nums != expected or mesa_nums[0] != 1:
+                errors.append("Las mesas electorales no están en orden correlativo correcto (ej. 001, 002, 003...). Se detectó una discontinuidad o falta el número inicial 001.")
 
     return errors
 
@@ -1061,17 +1278,40 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
     if not centro:
         centro = get_object_or_404(CentroPoblado, pk=int(pk)) if str(pk).isdigit() else get_object_or_404(CentroPoblado, nombre__icontains=str(pk).replace('_', ' '))
 
+    proceso = resolve_proceso(proceso_pk) if proceso_pk else None
+    if not proceso and request.POST and request.POST.get('proceso_id'):
+        proceso = NombreProceso.objects.filter(pk=int(request.POST.get('proceso_id'))).first()
+    if not proceso and centro.distrito:
+        proceso = NombreProceso.objects.filter(provincia=centro.distrito.provincia).first() or NombreProceso.objects.first()
+    if not proceso:
+        proceso = NombreProceso.objects.first()
+
     if request.method == 'POST':
         if 'action_toggle_bloqueo' in request.POST:
-            bloqueado_val = request.POST.get('bloqueado') == 'true'
+            bloqueado_val = (
+                request.POST.get('bloqueo') in ['true', '1', 'True', True] or
+                request.POST.get('bloqueado') in ['true', '1', 'True', True]
+            )
+            check_only = request.POST.get('bloqueo_check_only') == '1'
             proceso = resolve_proceso(proceso_pk) if proceso_pk else None
             if not proceso and request.POST.get('proceso_id'):
                 proceso = ProcesoElectoral.objects.filter(pk=int(request.POST.get('proceso_id'))).first()
             if not proceso:
                 proceso = ProcesoElectoral.objects.filter(distritos=centro.distrito).first() or ProcesoElectoral.objects.first()
 
+            proceso_nombre_obj = proceso.nombre_proceso if hasattr(proceso, 'nombre_proceso') else (proceso if isinstance(proceso, NombreProceso) else NombreProceso.objects.first())
+            if proceso_nombre_obj:
+                ProcesoCentroPoblado.objects.get_or_create(
+                    nombre_proceso=proceso_nombre_obj,
+                    centro_poblado=centro,
+                    defaults={'nombre': proceso_nombre_obj.nombre, 'fecha': proceso_nombre_obj.fecha}
+                )
+
+            errors = validate_centro_poblado_completion(centro, proceso)
+            if check_only:
+                return JsonResponse({'status': 'success', 'errors': errors})
+
             if bloqueado_val:
-                errors = validate_centro_poblado_completion(centro, proceso)
                 if errors:
                     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                         return JsonResponse({'status': 'error', 'errors': errors}, status=400)
@@ -1100,14 +1340,14 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
                 if centro.documento_acta_completa:
                     doc = centro.documento_acta_completa
                     centro.documento_acta_completa = None
-                    centro.save()
-                    if doc.archivo:
+                    if doc and doc.archivo:
                         try:
                             doc.archivo.delete(save=False)
                         except Exception as e:
                             print("Error deleting acta completa archivo:", e)
-                    doc.delete()
-                    log_audit(request, 'ELIMINACION', 'DocumentoElectoral', centro.id, f"Eliminación de Acta Completa para {centro.nombre}")
+                    if doc:
+                        doc.delete()
+                    log_audit(request, 'ELIMINACION', 'Documento', centro.id, f"Eliminación de Acta Completa para {centro.nombre}")
                     messages.success(request, 'Acta electoral completa eliminada correctamente.')
             else:
                 pdf_file = request.FILES.get('acta_completa_pdf')
@@ -1125,40 +1365,33 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
 
                 if pdf_file:
                     pdf_name = getattr(pdf_file, 'name', 'acta_completa.pdf')
+                    tipo_doc, _ = TipoDocumento.objects.get_or_create(nombre='Acta Electoral General')
                     if centro.documento_acta_completa:
-                        if centro.documento_acta_completa.archivo:
+                        doc = centro.documento_acta_completa
+                        if doc.archivo:
                             try:
-                                centro.documento_acta_completa.archivo.delete(save=False)
+                                doc.archivo.delete(save=False)
                             except Exception as e:
                                 print("Error deleting old acta completa pdf:", e)
-                        centro.documento_acta_completa._centro_poblado = centro
-                        centro.documento_acta_completa.archivo = pdf_file
-                        centro.documento_acta_completa.nombre = pdf_name
-                        centro.documento_acta_completa.save()
-                        log_audit(request, 'MODIFICACION', 'CentroPoblado', centro.id, f"Actualización de Acta Completa PDF para {centro.nombre}")
+                        doc.archivo = pdf_file
+                        doc.nombre = pdf_name
+                        doc.tipo_documento = tipo_doc
+                        doc.save()
+                        log_audit(request, 'MODIFICACION', 'Documento', centro.id, f"Actualización de Acta Completa para {centro.nombre}")
                         messages.success(request, 'Acta electoral completa actualizada correctamente.')
                     else:
-                        doc = DocumentoElectoral(
+                        doc = Documento.objects.create(
                             nombre=pdf_name,
-                            tipo='ACTA_COMPLETA'
+                            archivo=pdf_file,
+                            tipo_documento=tipo_doc
                         )
-                        doc._centro_poblado = centro
-                        doc.archivo.save(pdf_name, pdf_file, save=False)
-                        doc.save()
                         centro.documento_acta_completa = doc
-                        centro.save()
-                        log_audit(request, 'CREACION', 'CentroPoblado', centro.id, f"Registro de Acta Completa PDF: {pdf_name}")
+                        log_audit(request, 'CREACION', 'Documento', centro.id, f"Registro de Acta Completa: {pdf_name}")
                         messages.success(request, 'Acta electoral completa registrada correctamente.')
 
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return JsonResponse({'status': 'success'})
-            else:
-                referer = request.META.get('HTTP_REFERER')
-                if referer:
-                    return redirect(referer)
-                if proceso_pk and distrito_pk:
-                    return redirect('proceso_distrito_centro_detail', proceso_pk=proceso_pk, distrito_pk=distrito_pk, pk=pk)
-                return redirect('centro_poblado_detail', pk=pk)
+            return redirect(request.META.get('HTTP_REFERER') or 'centro_poblado_detail', pk=pk)
 
     # Handle Padrón upload / update / delete via POST
     if request.method == 'POST' and ('action_padron' in request.POST or 'action_padron_delete' in request.POST):
@@ -1166,14 +1399,14 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
             if centro.documento_padron:
                 doc = centro.documento_padron
                 centro.documento_padron = None
-                centro.save()
-                if doc.archivo:
+                if doc and doc.archivo:
                     try:
                         doc.archivo.delete(save=False)
                     except Exception as e:
                         print("Error deleting padron archivo:", e)
-                doc.delete()
-                log_audit(request, 'ELIMINACION', 'DocumentoElectoral', centro.id, f"Eliminación de Padrón Electoral para {centro.nombre}")
+                if doc:
+                    doc.delete()
+                log_audit(request, 'ELIMINACION', 'Documento', centro.id, f"Eliminación de Padrón Electoral para {centro.nombre}")
                 messages.success(request, 'Padrón electoral eliminado correctamente.')
         else:
             pdf_file = request.FILES.get('pdf_file')
@@ -1181,45 +1414,54 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
             electores_padron_str = request.POST.get('electores_padron', '0').strip()
             electores_padron = max(0, int(electores_padron_str)) if electores_padron_str.isdigit() else 0
 
+            proc_cp = ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado=centro).first() if proceso else ProcesoCentroPoblado.objects.filter(centro_poblado=centro).first()
+            pe_obj = ProcesoElectoral.objects.filter(proceso_centro_poblado=proc_cp).first() if proc_cp else None
+            mesas_qs = Mesa.objects.filter(
+                votaciones__proceso_electoral=pe_obj
+            ).distinct() if pe_obj else Mesa.objects.none()
+
+            electores_habiles_sum = 0
+            for m in mesas_qs:
+                vot = m.votaciones.filter(proceso_electoral=pe_obj).first() if pe_obj else m.votaciones.first()
+                electores_habiles_sum += (vot.cantidad_votantes if vot else 300)
+            centro.cantidad_padron = electores_habiles_sum
+            centro.save()
+
+            tipo_doc, _ = TipoDocumento.objects.get_or_create(nombre='Padrón Electoral')
+
             if centro.documento_padron:
+                doc = centro.documento_padron
                 if pdf_file:
-                    if centro.documento_padron.archivo:
+                    if doc.archivo:
                         try:
-                            centro.documento_padron.archivo.delete(save=False)
+                            doc.archivo.delete(save=False)
                         except Exception as e:
                             print("Error deleting old padron pdf:", e)
-                    centro.documento_padron._centro_poblado = centro
-                    centro.documento_padron.archivo = pdf_file
-                    centro.documento_padron.nombre = pdf_file.name
-                centro.documento_padron.clave = clave_pdf
-                if electores_padron_str.isdigit():
-                    centro.documento_padron.cantidad_electores = electores_padron
-                centro.documento_padron.save()
-                log_audit(request, 'MODIFICACION', 'CentroPoblado', centro.id, f"Actualización de Padrón Electoral PDF para {centro.nombre}")
+                    doc.archivo = pdf_file
+                    doc.nombre = pdf_file.name
+                doc.tipo_documento = tipo_doc
+                if clave_pdf:
+                    doc.clave = clave_pdf
+                doc.save()
+                log_audit(request, 'MODIFICACION', 'Documento', centro.id, f"Actualización de Padrón Electoral para {centro.nombre}")
                 messages.success(request, 'Padrón de electores actualizado correctamente.')
             elif pdf_file:
-                doc = DocumentoElectoral(
+                doc = Documento.objects.create(
                     nombre=pdf_file.name,
-                    tipo='PADRON',
-                    clave=clave_pdf,
-                    cantidad_electores=electores_padron
+                    archivo=pdf_file,
+                    tipo_documento=tipo_doc,
+                    clave=clave_pdf
                 )
-                doc._centro_poblado = centro
-                doc.archivo.save(pdf_file.name, pdf_file, save=False)
-                doc.save()
                 centro.documento_padron = doc
-                centro.save()
-                log_audit(request, 'CREACION', 'CentroPoblado', centro.id, f"Registro de Padrón Electoral PDF: {pdf_file.name} (Electores: {electores_padron})")
+                log_audit(request, 'CREACION', 'Documento', centro.id, f"Registro de Padrón Electoral: {pdf_file.name}")
                 messages.success(request, 'Padrón de electores registrado correctamente.')
-            elif electores_padron or clave_pdf:
-                doc = DocumentoElectoral.objects.create(
+            else:
+                doc = Documento.objects.create(
                     nombre='padron_electoral.pdf',
-                    tipo='PADRON',
-                    clave=clave_pdf,
-                    cantidad_electores=electores_padron
+                    tipo_documento=tipo_doc,
+                    clave=clave_pdf
                 )
                 centro.documento_padron = doc
-                centro.save()
                 messages.success(request, 'Padrón de electores registrado correctamente.')
 
             if clave_pdf and centro.distrito and centro.distrito.provincia:
@@ -1252,81 +1494,55 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
             doc_id = request.POST.get('documento_id')
             motivo = request.POST.get('motivo_eliminacion', '').strip()
             if doc_id:
-                doc = DocumentoElectoral.objects.filter(pk=doc_id).first()
+                doc = Documento.objects.filter(pk=doc_id).first()
                 if doc:
                     doc_nombre = doc.nombre
-                    if doc.archivo:
-                        try:
-                            doc.archivo.delete(save=False)
-                        except Exception as e:
-                            print("Error deleting archivo:", e)
                     doc.delete()
-                    log_audit(request, 'ELIMINACION', 'DocumentoElectoral', centro.id, f"Eliminación de Documento Electoral: {doc_nombre}. Motivo: {motivo}")
-                    messages.success(request, f'Documento electoral "{doc_nombre}" eliminado correctamente.')
+                    log_audit(request, 'ELIMINACION', 'Documento', centro.id, f"Eliminación de Documento: {doc_nombre}. Motivo: {motivo}")
+                    messages.success(request, f'Documento "{doc_nombre}" eliminado correctamente.')
         elif 'action_editar_documento' in request.POST:
             doc_id = request.POST.get('documento_id')
             if doc_id:
-                doc = DocumentoElectoral.objects.filter(pk=doc_id).first()
+                doc = Documento.objects.filter(pk=doc_id).first()
                 if doc:
                     nombre_doc = request.POST.get('nombre_documento', '').strip()
-                    tipo_doc = request.POST.get('tipo_documento', 'OTRO').strip()
+                    tipo_nombre = request.POST.get('tipo_documento', 'Documento Adicional').strip()
                     pdf_file = request.FILES.get('archivo_pdf')
-                    clave_pdf = request.POST.get('clave_pdf', '').strip()
-                    electores_str = request.POST.get('cantidad_electores', '0').strip()
-                    electores = int(electores_str) if electores_str.isdigit() else 0
-                    descripcion = request.POST.get('descripcion', '').strip()
 
                     if nombre_doc:
                         doc.nombre = nombre_doc
-                    doc.tipo = tipo_doc
-                    if clave_pdf:
-                        doc.clave = clave_pdf
-                    doc.cantidad_electores = electores
-                    doc.descripcion = descripcion
+                    tipo_doc_obj, _ = TipoDocumento.objects.get_or_create(nombre=tipo_nombre or 'Documento Adicional')
+                    doc.tipo_documento = tipo_doc_obj
                     if pdf_file:
-                        if doc.archivo:
-                            try:
-                                doc.archivo.delete(save=False)
-                            except Exception as e:
-                                print("Error deleting old file:", e)
                         doc._centro_poblado = centro
-                        doc.archivo.save(pdf_file.name, pdf_file, save=False)
+                        doc.archivo = pdf_file
                     doc.save()
-                    log_audit(request, 'MODIFICACION', 'DocumentoElectoral', centro.id, f"Actualización de Documento Electoral ({tipo_doc}): {doc.nombre}")
-                    messages.success(request, f'Documento electoral "{doc.nombre}" actualizado correctamente.')
+                    log_audit(request, 'MODIFICACION', 'Documento', centro.id, f"Actualización de Documento: {doc.nombre}")
+                    messages.success(request, f'Documento "{doc.nombre}" actualizado correctamente.')
         else:
             nombre_doc = request.POST.get('nombre_documento', '').strip()
-            tipo_doc = request.POST.get('tipo_documento', 'OTRO').strip()
+            tipo_nombre = request.POST.get('tipo_documento', 'Documento Adicional').strip()
             pdf_file = request.FILES.get('archivo_pdf')
-            clave_pdf = request.POST.get('clave_pdf', '').strip()
-            electores_str = request.POST.get('cantidad_electores', '0').strip()
-            electores = int(electores_str) if electores_str.isdigit() else 0
-            descripcion = request.POST.get('descripcion', '').strip()
 
             if pdf_file or nombre_doc:
                 final_nombre = nombre_doc or (pdf_file.name if pdf_file else 'Documento Sin Nombre')
-                doc = DocumentoElectoral(
-                    centro_poblado=centro,
+                tipo_doc_obj, _ = TipoDocumento.objects.get_or_create(nombre=tipo_nombre or 'Documento Adicional')
+                doc = Documento(
                     nombre=final_nombre,
-                    tipo=tipo_doc,
-                    clave=clave_pdf,
-                    cantidad_electores=electores,
-                    descripcion=descripcion
+                    archivo=pdf_file,
+                    tipo_documento=tipo_doc_obj
                 )
                 doc._centro_poblado = centro
-                if pdf_file:
-                    doc.archivo.save(pdf_file.name, pdf_file, save=False)
                 doc.save()
+                log_audit(request, 'CREACION', 'Documento', centro.id, f"Registro de Documento: {final_nombre}")
+                messages.success(request, f'Documento "{final_nombre}" registrado correctamente.')
 
-                if tipo_doc == 'PADRON' and not centro.documento_padron:
+                if tipo_nombre == 'PADRON' and not centro.documento_padron:
                     centro.documento_padron = doc
                     centro.save()
-                elif tipo_doc == 'ACTA_COMPLETA' and not centro.documento_acta_completa:
+                elif tipo_nombre == 'ACTA_COMPLETA' and not centro.documento_acta_completa:
                     centro.documento_acta_completa = doc
                     centro.save()
-
-                log_audit(request, 'CREACION', 'DocumentoElectoral', centro.id, f"Registro de Documento Electoral ({tipo_doc}): {final_nombre}")
-                messages.success(request, f'Documento electoral "{final_nombre}" registrado correctamente.')
 
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'status': 'success'})
@@ -1344,60 +1560,71 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
         p_param = request.GET.get('proceso_id')
         if p_param:
             try:
-                proceso = ProcesoElectoral.objects.filter(pk=int(p_param)).first()
+                proceso = NombreProceso.objects.filter(pk=int(p_param)).first()
             except ValueError:
                 pass
 
     if not proceso:
-        proceso = ProcesoElectoral.objects.filter(distritos=centro.distrito).first() or ProcesoElectoral.objects.first()
+        proceso = ProcesoCentroPoblado.objects.filter(centro_poblado__distrito=centro.distrito).first().nombre_proceso if ProcesoCentroPoblado.objects.filter(centro_poblado__distrito=centro.distrito).exists() else NombreProceso.objects.first()
 
     # Control de acceso: Verificar si el distrito del centro poblado está activo en el proceso electoral
-    if proceso and not proceso.distritos.filter(id=centro.distrito.id).exists():
+    if proceso and not ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado__distrito=centro.distrito).exists():
         messages.error(request, f'Acceso denegado: El centro poblado "{centro.nombre}" ({centro.distrito.nombre}) no está activo para el proceso electoral seleccionado.')
         return redirect('procesos_list')
 
-    mesas_qs = MesaElectoral.objects.filter(centro_poblado=centro).prefetch_related('acta').annotate(mesa_int=Cast('numero_mesa', IntegerField())).order_by('mesa_int', 'numero_mesa')
-    if proceso:
-        mesas_qs = mesas_qs.filter(proceso=proceso)
+    mesas_qs = Mesa.objects.filter(
+        votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado=centro,
+        votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso
+    ).distinct().prefetch_related('votaciones__documento_acta_individual', 'votaciones_partidos__partidos_politicos') if proceso else Mesa.objects.none()
 
-    # Check padrón state
-    padron_param = request.GET.get('padron', None)
-    if padron_param == 'false':
-        padron_registrado = False
-    elif padron_param == 'true':
-        padron_registrado = True
-    else:
-        padron_registrado = (centro.documento_padron is not None) or mesas_qs.exists()
-
+    padron_registrado = False
     if proceso:
         partidos = list(PartidoPolitico.objects.filter(
             Q(proceso=proceso, centro_poblado=centro) |
-            Q(integrantes__proceso=proceso, integrantes__centro_poblado=centro)
+            Q(centro_poblado__isnull=True, proceso=proceso) |
+            Q(centro_poblado=centro)
         ).distinct().order_by('orden', 'id'))
     else:
-        partidos = []
+        partidos = list(PartidoPolitico.objects.filter(centro_poblado=centro).distinct().order_by('orden', 'id'))
 
     mesas_data = []
     for m in mesas_qs:
-        acta = getattr(m, 'acta', None)
+        votacion = m.votaciones.filter(proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso).first() if proceso else m.votaciones.first()
+        acta_pdf = votacion.documento_acta_individual.archivo.url if (votacion and votacion.documento_acta_individual and votacion.documento_acta_individual.archivo) else ''
+
+        votos_blancos = votacion.voto_blanco if votacion else 0
+        votos_nulos = votacion.voto_nulo if votacion else 0
+        votos_impugnados = votacion.voto_impugnado if votacion else 0
+
         votos_partidos_dict = {}
-        if acta:
-            for vp in acta.votos_partidos.select_related('partido').all():
-                votos_partidos_dict[str(vp.partido_id)] = vp.votos
+        votos_validos = 0
+        if votacion:
+            for vp in votacion.mesa.votaciones_partidos.all():
+                votos_partidos_dict[str(vp.partidos_politicos_id)] = vp.cantidad
+                votos_validos += vp.cantidad
+
+        electores_habiles_val = votacion.cantidad_votantes if votacion else 0
+        total_votos_mesa = votos_validos + votos_blancos + votos_nulos + votos_impugnados
 
         mesas_data.append({
             'id': m.id,
-            'numero_mesa': m.numero_mesa,
-            'electores_habiles': m.electores_habiles,
-            'acta': acta,
-            'votos_validos': acta.votos_validos if acta else 0,
-            'votos_blancos': acta.votos_blancos if acta else 0,
-            'votos_nulos': acta.votos_nulos if acta else 0,
-            'votos_impugnados': acta.votos_impugnados if acta else 0,
-            'total_votos': acta.total_votos if acta else 0,
+            'numero_mesa': m.num_mesa,
+            'electores_habiles': electores_habiles_val,
+            'acta': votacion,
+            'votos_validos': votos_validos,
+            'votos_blancos': votos_blancos,
+            'votos_nulos': votos_nulos,
+            'votos_impugnados': votos_impugnados,
+            'total_votos': total_votos_mesa,
             'votos_partidos': votos_partidos_dict,
             'votos_partidos_json': json.dumps(votos_partidos_dict),
+            'acta_pdf_url': acta_pdf
         })
+
+    mesas_data.sort(key=lambda m: (
+        int(re.sub(r'\D', '', str(m['numero_mesa']))) if re.sub(r'\D', '', str(m['numero_mesa'])) else 0,
+        str(m['numero_mesa'])
+    ))
 
     total_electores = sum(m['electores_habiles'] for m in mesas_data)
     total_validos = sum(m['votos_validos'] for m in mesas_data)
@@ -1411,40 +1638,29 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
     pct_nulos = f"{round((total_nulos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
     pct_impugnados = f"{round((total_impugnados / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
 
-    for m in mesas_data:
-        m_electores = m['electores_habiles']
-        m_votos = m['total_votos']
-        m['pct_votaron'] = f"{round((m_votos / m_electores * 100), 2):.2f}" if m_electores > 0 else "0.00"
-
     partidos_resultados = []
     for p in partidos:
-        votos_p = VotoPartidoMesa.objects.filter(
-            acta__mesa__centro_poblado=centro,
-            acta__mesa__proceso=proceso,
-            partido=p
-        ).aggregate(total=Sum('votos'))['total'] or 0
+        votos_p = VotacionPartido.objects.filter(
+            partidos_politicos=p
+        ).aggregate(total=Sum('cantidad'))['total'] or 0
 
         porcentaje = (votos_p / total_votos * 100) if total_votos > 0 else 0
         porcentaje_val = round(porcentaje, 2)
 
-        integrantes = list(p.integrantes.filter(proceso=proceso, centro_poblado=centro))
-        real_integrantes = [i for i in integrantes if i.nombres_apellidos and i.nombres_apellidos.strip()]
+        integrantes = list(p.integrantes.all())
+        real_integrantes = [i for i in integrantes if i.nombre and i.nombre.strip()]
 
-        alcalde_obj = next((i for i in real_integrantes if 'Alcalde' in (i.cargo or '')), real_integrantes[0] if real_integrantes else None)
-        alcalde_nombre = alcalde_obj.nombres_apellidos if alcalde_obj else None
+        alcalde_obj = next((i for i in real_integrantes if i.tipo_cargo and 'Alcalde' in i.tipo_cargo.cargo), real_integrantes[0] if real_integrantes else None)
+        alcalde_nombre = alcalde_obj.nombre if alcalde_obj else None
         regidores_objs = [i for i in real_integrantes if i != alcalde_obj]
 
-        expediente_doc = None
-        for i in integrantes:
-            if i.expediente_pdf:
-                expediente_doc = i.expediente_pdf.url
-                break
+        expediente_doc = p.expediente_pdf.url if p.expediente_pdf else None
 
         integrantes_json_list = []
         for i in real_integrantes:
             integrantes_json_list.append({
-                'cargo': i.cargo or 'Regidor',
-                'nombres_apellidos': i.nombres_apellidos,
+                'cargo': i.tipo_cargo.cargo if i.tipo_cargo else 'Regidor',
+                'nombres_apellidos': i.nombre,
                 'apellido_paterno': i.apellido_paterno or '',
                 'apellido_materno': i.apellido_materno or '',
                 'nombres': i.nombres or '',
@@ -1457,12 +1673,17 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
             'porcentaje': porcentaje_val,
             'porcentaje_str': f"{porcentaje_val:.2f}",
             'alcalde': alcalde_nombre,
-            'integrantes': [i.nombres_apellidos for i in regidores_objs],
+            'integrantes': [i.nombre for i in regidores_objs],
             'integrantes_json': json.dumps(integrantes_json_list),
             'expediente_pdf': expediente_doc
         })
 
     ganador = max(partidos_resultados, key=lambda x: x['votos']) if (partidos_resultados and any(x['votos'] > 0 for x in partidos_resultados)) else None
+    max_votos = max((res['votos'] for res in partidos_resultados), default=0)
+    for res in partidos_resultados:
+        rel = (res['votos'] / max_votos * 100) if max_votos > 0 else 0.0
+        res['porcentaje_relativo'] = f"{rel:.2f}"
+    partidos_resultados = sorted(partidos_resultados, key=lambda x: x['votos'], reverse=True)
     gano_menos_50 = ganador and float(ganador['porcentaje']) < 50.0
     participacion_val = (total_votos / total_electores * 100) if total_electores > 0 else 0
     participacion_mayor_50 = participacion_val >= 50.0
@@ -1486,8 +1707,9 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
 
     mesas_map = {}
     for m in mesas_data:
-        acta = m.get('acta')
-        acta_pdf_url = acta.documento_pdf.url if acta and acta.documento_pdf else ''
+        votacion = m.get('acta')
+        acta_doc = getattr(votacion, 'documento_acta_individual', None) if votacion else None
+        acta_pdf_url = acta_doc.archivo.url if (acta_doc and acta_doc.archivo) else ''
         mesas_map[str(m['id'])] = {
             'id': str(m['id']),
             'numero_mesa': str(m['numero_mesa']),
@@ -1496,31 +1718,85 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
             'votos_blancos': m['votos_blancos'],
             'votos_nulos': m['votos_nulos'],
             'votos_impugnados': m['votos_impugnados'],
+            'total_votos': m['total_votos'],
             'votos_partidos': m['votos_partidos'],
             'acta_pdf': acta_pdf_url
         }
 
-    documentos_registrados = DocumentoElectoral.objects.filter(
-        Q(centro_poblado=centro) |
-        Q(centros_poblados_padron=centro) |
-        Q(centros_poblados_acta_completa=centro)
-    ).distinct().order_by('-fecha_creacion')
+    cp_slug = slugify(centro.nombre).replace('-', '_').lower()
+    padron_id = centro.documento_padron.pk if (centro.documento_padron and hasattr(centro.documento_padron, 'pk')) else None
+    acta_completa_id = centro.documento_acta_completa.pk if (centro.documento_acta_completa and hasattr(centro.documento_acta_completa, 'pk')) else None
 
-    consolidado_obj = ConsolidadoCentroPoblado.objects.filter(centro_poblado=centro, proceso=proceso).first()
-    if not consolidado_obj and proceso:
-        consolidado_obj, _ = ConsolidadoCentroPoblado.objects.get_or_create(
+    documentos_qs = Documento.objects.filter(archivo__icontains=f"/{cp_slug}/")
+    if padron_id:
+        documentos_qs = documentos_qs.exclude(pk=padron_id)
+    if acta_completa_id:
+        documentos_qs = documentos_qs.exclude(pk=acta_completa_id)
+
+    documentos_qs = documentos_qs.exclude(
+        Q(nombre__istartswith='Acta Mesa') |
+        Q(tipo_documento__nombre__icontains='Acta Electoral Individual') |
+        Q(tipo_documento__nombre__icontains='Mesa')
+    )
+
+    documentos_registrados = list(documentos_qs.distinct().order_by('-fecha_creacion'))
+
+    proc_cp, _ = ProcesoCentroPoblado.objects.get_or_create(
+        nombre_proceso=proceso,
+        centro_poblado=centro,
+        defaults={'nombre': proceso.nombre, 'fecha': proceso.fecha}
+    )
+    proceso_electoral_obj, _ = ProcesoElectoral.objects.get_or_create(
+        proceso_centro_poblado=proc_cp
+    )
+
+    consolidado_obj = ConsolidadoCentroPoblado.objects.filter(centro_poblado=centro, proceso=proceso_electoral_obj).first()
+    if not consolidado_obj:
+        consolidado_obj = ConsolidadoCentroPoblado.objects.create(
             centro_poblado=centro,
-            proceso=proceso,
-            defaults={'observaciones': f'Consolidado automático de {centro.nombre}'}
+            proceso=proceso_electoral_obj,
+            observaciones=f'Consolidado automático de {centro.nombre}'
         )
 
     completion_errors = validate_centro_poblado_completion(centro, proceso)
 
+    all_mesas_db = Mesa.objects.all()
+    registered_mesa_numbers = set(
+        f"{int(str(m['numero_mesa']).strip()):03d}" if str(m['numero_mesa']).strip().isdigit() else str(m['numero_mesa']).strip()
+        for m in mesas_data
+    )
+    mesas_disponibles = sorted(
+        {
+            f"{int(str(m.num_mesa).strip()):03d}"
+            for m in all_mesas_db
+            if str(m.num_mesa).strip().isdigit() and int(str(m.num_mesa).strip()) >= 1 and f"{int(str(m.num_mesa).strip()):03d}" not in registered_mesa_numbers
+        },
+        key=lambda x: int(x)
+    )
+
+    padron_password = ''
+    if centro.documento_padron and centro.documento_padron.clave:
+        padron_password = centro.documento_padron.clave
+    elif centro.distrito and centro.distrito.provincia:
+        prov_s = slugify(centro.distrito.provincia.nombre).replace('-', '_').upper()
+        dist_s = slugify(centro.distrito.nombre).replace('-', '_').upper()
+        centro_s = slugify(centro.nombre).replace('-', '_').upper()
+        pass_key = f"documento/{prov_s}/{dist_s}/{centro_s}/padron_electoral/password.txt"
+        try:
+            if default_storage.exists(pass_key):
+                with default_storage.open(pass_key, 'r') as f:
+                    content = f.read()
+                    padron_password = content.decode('utf-8').strip() if isinstance(content, bytes) else str(content).strip()
+        except Exception as e:
+            print("Error reading password.txt:", e)
+
     return render(request, 'dashboard/centro_poblado_detail.html', {
         'centro': centro,
         'proceso': proceso,
+        'centro_bloqueado': proc_cp.bloqueado,
         'consolidado': consolidado_obj,
         'mesas': mesas_data,
+        'mesas_disponibles': mesas_disponibles,
         'total_electores': total_electores,
         'total_validos': total_validos,
         'total_blancos': total_blancos,
@@ -1536,12 +1812,14 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
         'gano_menos_50': gano_menos_50,
         'partidos': partidos,
         'padron_registrado': padron_registrado,
-        'partidos_map_json': json.dumps(partidos_map),
+        'partidos_map': partidos_map,
+        'mesas_map': mesas_map,
         'mesas_map_json': json.dumps(mesas_map),
         'pct_participacion': pct_participacion,
         'participacion_mayor_50': participacion_mayor_50,
         'documentos_registrados': documentos_registrados,
         'completion_errors': completion_errors,
+        'padron_password': padron_password,
     })
 
 def centro_poblado_update(request, pk):
@@ -1617,7 +1895,9 @@ def auditoria_list(request):
                 if p: entidad_fmt = f"Provincia ({p.nombre})"
             elif modelo == 'ProcesoElectoral':
                 pr = ProcesoElectoral.objects.filter(pk=pk_val).first()
-                if pr: entidad_fmt = f"ProcesoElectoral ({pr.nombre})"
+                if pr:
+                    pr_nombre = pr.proceso_centro_poblado.nombre if (pr.proceso_centro_poblado and hasattr(pr.proceso_centro_poblado, 'nombre')) else f"Proceso #{pr.id}"
+                    entidad_fmt = f"ProcesoElectoral ({pr_nombre})"
             elif modelo == 'PartidoPolitico':
                 pt = PartidoPolitico.objects.filter(pk=pk_val).first()
                 if pt: entidad_fmt = f"PartidoPolitico ({pt.nombre})"
@@ -1655,47 +1935,48 @@ import json
 # --- PARTIDOS POLITICOS (PostgreSQL CRUD via Modals, Pagination & Sorting) ---
 def partidos_list(request):
     if request.method == 'POST':
-        nombre = request.POST.get('nombre')
-        siglas = request.POST.get('siglas', '')
-        descripcion = request.POST.get('descripcion', '')
-        logo_file = request.FILES.get('logo', None)
-        expediente_file = request.FILES.get('expediente_pdf', None)
-        centro_id = request.POST.get('centro_id', '')
-        proceso_id = request.POST.get('proceso_id', '')
-        integrantes_raw = request.POST.get('integrantes_json', '')
+        try:
+            nombre = request.POST.get('nombre')
+            siglas = request.POST.get('siglas', '')
+            descripcion = request.POST.get('descripcion', '')
+            logo_file = request.FILES.get('logo', None)
+            expediente_file = request.FILES.get('expediente_pdf', None)
+            centro_id = request.POST.get('centro_id', '')
+            proceso_id = request.POST.get('proceso_id', '')
+            integrantes_raw = request.POST.get('integrantes_json', '')
+            print("DEBUG INTEGRANTES RAW:", integrantes_raw)
 
-        # Validation: Require ProcesoElectoral to exist before registering political parties
-        if centro_id or 'centros-poblados' in request.META.get('HTTP_REFERER', ''):
-            proceso_exists = ProcesoElectoral.objects.exists()
-            if not proceso_exists:
-                messages.error(
-                    request,
-                    'No se puede registrar un partido político porque no existe un proceso electoral registrado. '
-                    'Primero debe registrar un Proceso Electoral para este territorio.'
-                )
-                referer = request.META.get('HTTP_REFERER')
-                return redirect(referer or 'partidos_list')
+            if not nombre:
+                msg = 'Ingrese el nombre del partido político.'
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                messages.error(request, msg)
+                return redirect(request.POST.get('next') or request.META.get('HTTP_REFERER') or 'partidos_list')
 
-        if nombre:
-            if centro_id:
-                centro_obj = get_object_or_404(CentroPoblado, pk=int(centro_id))
-                if centro_obj.bloqueado:
+            centro_obj = CentroPoblado.objects.filter(pk=int(centro_id)).first() if centro_id and str(centro_id).isdigit() else None
+            proceso = NombreProceso.objects.filter(pk=int(proceso_id)).first() if proceso_id and str(proceso_id).isdigit() else NombreProceso.objects.first()
+
+            if centro_obj and proceso:
+                proceso_cp = ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado=centro_obj).first()
+                if proceso_cp and proceso_cp.bloqueado:
                     msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten nuevos registros.'
                     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                         return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
                     messages.error(request, msg_err)
-                    referer = request.META.get('HTTP_REFERER')
-                    return redirect(referer or 'partidos_list')
-                if proceso_id:
-                    proceso = get_object_or_404(ProcesoElectoral, pk=int(proceso_id))
-                else:
-                    proceso = ProcesoElectoral.objects.filter(distritos=centro_obj.distrito).first() or ProcesoElectoral.objects.first()
-            elif proceso_id:
-                proceso = get_object_or_404(ProcesoElectoral, pk=int(proceso_id))
-                centro_obj = None
-            else:
-                centro_obj = None
-                proceso = ProcesoElectoral.objects.first()
+                    return redirect(request.POST.get('next') or request.META.get('HTTP_REFERER') or 'partidos_list')
+
+                existing_partido = PartidoPolitico.objects.filter(
+                    centro_poblado=centro_obj,
+                    proceso=proceso,
+                    nombre__iexact=nombre.strip()
+                ).exists()
+
+                if existing_partido:
+                    msg_err = f'Error: El partido político "{nombre.strip()}" ya se encuentra registrado en este centro poblado.'
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                    messages.error(request, msg_err)
+                    return redirect(request.POST.get('next') or request.META.get('HTTP_REFERER') or 'partidos_list')
 
             max_orden = PartidoPolitico.objects.filter(centro_poblado=centro_obj, proceso=proceso).aggregate(max_o=Max('orden'))['max_o']
             next_orden = (max_orden + 1) if max_orden is not None else 0
@@ -1704,6 +1985,7 @@ def partidos_list(request):
                 proceso=proceso,
                 centro_poblado=centro_obj,
                 nombre=nombre.strip(),
+                partido_politico=nombre.strip(),
                 siglas=siglas.strip() if siglas else '',
                 descripcion=descripcion.strip() if descripcion else '',
                 logo=logo_file,
@@ -1711,95 +1993,68 @@ def partidos_list(request):
                 orden=next_orden
             )
 
-            if proceso and centro_obj:
-                has_created_integrante = False
-                if integrantes_raw:
-                    try:
-                        integrantes_data = json.loads(integrantes_raw)
-                        for item in integrantes_data:
-                            ap_pat = item.get('apellido_paterno', '').strip()
-                            ap_mat = item.get('apellido_materno', '').strip()
-                            noms = item.get('nombres', '').strip()
-                            dni_val = item.get('dni', '').strip()
+            if integrantes_raw:
+                integrantes_data = json.loads(integrantes_raw)
+                seen_dnis = set()
+                seen_cargos = set()
+                for item in integrantes_data:
+                    dni_val = (item.get('dni') or '').strip()
+                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                    if dni_val:
+                        if dni_val in seen_dnis:
+                            msg_err = f"Error de validación: El DNI '{dni_val}' está repetido entre los integrantes."
+                            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                            messages.error(request, msg_err)
+                            return redirect(request.POST.get('next') or request.META.get('HTTP_REFERER') or 'partidos_list')
+                        seen_dnis.add(dni_val)
+                    if cargo_nombre in seen_cargos:
+                        msg_err = f"Error de validación: El tipo de cargo '{cargo_nombre}' está repetido. Solo puede haber un integrante por tipo de cargo."
+                        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                            return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                        messages.error(request, msg_err)
+                        return redirect(request.POST.get('next') or request.META.get('HTTP_REFERER') or 'partidos_list')
+                    seen_cargos.add(cargo_nombre)
 
-                            if ap_pat and not is_valid_name(ap_pat):
-                                continue
-                            if ap_mat and not is_valid_name(ap_mat):
-                                continue
-                            if noms and not is_valid_name(noms):
-                                continue
-                            if dni_val and not is_valid_dni(dni_val):
-                                dni_val = ''
+                for item in integrantes_data:
+                    ap_pat = (item.get('apellido_paterno') or '').strip()
+                    ap_mat = (item.get('apellido_materno') or '').strip()
+                    noms = (item.get('nombres') or '').strip()
+                    dni_val = (item.get('dni') or '').strip()
+                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
 
-                            apellidos = f"{ap_pat} {ap_mat}".strip()
-                            if apellidos and noms:
-                                full_name = f"{apellidos}, {noms}"
-                            elif apellidos:
-                                full_name = apellidos
-                            elif noms:
-                                full_name = noms
-                            else:
-                                full_name = item.get('nombres_apellidos', '').strip()
-                            cargo_val = item.get('cargo', 'Regidor')
+                    apellidos = f"{ap_pat} {ap_mat}".strip()
+                    full_name = f"{apellidos}, {noms}" if (apellidos and noms) else (apellidos or noms or (item.get('nombres_apellidos') or '').strip())
 
-                            if full_name:
-                                i_obj = IntegranteLista.objects.create(
-                                    proceso=proceso,
-                                    centro_poblado=centro_obj,
-                                    partido=partido,
-                                    nombres_apellidos=full_name,
-                                    apellido_paterno=ap_pat,
-                                    apellido_materno=ap_mat,
-                                    nombres=noms,
-                                    dni=dni_val,
-                                    cargo=cargo_val
-                                )
-                                if expediente_file:
-                                    i_obj.expediente_pdf = expediente_file
-                                    i_obj.save()
-                                has_created_integrante = True
-                    except Exception as err:
-                        print(f"Error parsing integrantes JSON: {err}")
+                    tipo_cargo_obj, _ = TipoCargo.objects.get_or_create(cargo=cargo_nombre)
 
-                candidato_alcalde = request.POST.get('candidato_alcalde', '')
-                if candidato_alcalde:
-                    i_obj = IntegranteLista.objects.create(
-                        proceso=proceso,
-                        centro_poblado=centro_obj,
-                        partido=partido,
-                        cargo='Candidato a Alcalde',
-                        nombres_apellidos=candidato_alcalde.strip()
-                    )
-                    if expediente_file:
-                        i_obj.expediente_pdf = expediente_file
-                        i_obj.save()
-                    has_created_integrante = True
+                    if full_name:
+                        IntegranteLista.objects.create(
+                            partidos_politicos=partido,
+                            nombre=full_name,
+                            apellido_paterno=ap_pat,
+                            apellido_materno=ap_mat,
+                            nombres=noms,
+                            dni=dni_val,
+                            tipo_cargo=tipo_cargo_obj
+                        )
 
-                if not has_created_integrante and not IntegranteLista.objects.filter(proceso=proceso, centro_poblado=centro_obj, partido=partido).exists():
-                    i_obj = IntegranteLista.objects.create(
-                        proceso=proceso,
-                        centro_poblado=centro_obj,
-                        partido=partido,
-                        cargo='Registrado',
-                        nombres_apellidos=''
-                    )
-                    if expediente_file:
-                        i_obj.expediente_pdf = expediente_file
-                        i_obj.save()
+            log_audit(request, 'CREACION', 'PartidoPolitico', partido.id, f"Registro del partido político: {nombre}")
+            success_msg = f'Partido político "{nombre}" registrado correctamente.'
 
-            log_audit(request, 'CREACION', 'PartidoPolitico', partido.id, f"Registro del partido: {nombre} ({siglas}) para el proceso electoral.")
-            messages.success(request, f'Partido político "{nombre}" registrado correctamente.')
-        else:
-            messages.error(request, 'Ingrese el nombre del partido político.')
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'success', 'message': success_msg})
 
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            if centro_obj:
-                return centro_poblado_detail(request, pk=centro_obj.id, proceso_pk=proceso.id if proceso else None)
-            return JsonResponse({'status': 'success', 'message': f'Partido político "{nombre}" registrado correctamente.'})
+            messages.success(request, success_msg)
+        except Exception as e:
+            err_msg = f'Error al registrar el partido político: {str(e)}'
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
 
-        referer = request.META.get('HTTP_REFERER')
-        if referer:
-            return redirect(referer)
+        next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
+        if next_url:
+            return redirect(next_url)
         return redirect('partidos_list')
 
     query = request.GET.get('q', '')
@@ -1808,7 +2063,7 @@ def partidos_list(request):
     centro_id = request.GET.get('centro_id', '')
     sort_by = request.GET.get('sort', 'nombre')
 
-    procesos = ProcesoElectoral.objects.all()
+    procesos = NombreProceso.objects.all()
 
     partidos = PartidoPolitico.objects.select_related('proceso', 'centro_poblado', 'centro_poblado__distrito', 'centro_poblado__distrito__provincia').all()
 
@@ -1832,7 +2087,7 @@ def partidos_list(request):
             pass
 
     if query:
-        partidos = partidos.filter(Q(nombre__icontains=query) | Q(siglas__icontains=query))
+        partidos = partidos.filter(Q(nombre__icontains=query) | Q(partido_politico__icontains=query) | Q(siglas__icontains=query))
 
     if sort_by in ['nombre', '-nombre', 'siglas', '-siglas']:
         partidos = partidos.order_by(sort_by)
@@ -1841,7 +2096,7 @@ def partidos_list(request):
 
     total_count = partidos.count()
     expedientes_count = partidos.filter(expediente_pdf__isnull=False).exclude(expediente_pdf='').count()
-    candidatos_count = IntegranteLista.objects.filter(partido__in=partidos).count()
+    candidatos_count = IntegranteLista.objects.filter(partidos_politicos__in=partidos).count()
     pct_expedientes = f"{round((expedientes_count / total_count * 100), 1):.1f}" if total_count > 0 else "0.0"
 
     paginator = Paginator(partidos, 10)
@@ -1882,161 +2137,167 @@ def partidos_list(request):
 def partido_update(request, pk):
     obj = get_object_or_404(PartidoPolitico, pk=pk)
     if request.method == 'POST':
-        nombre = request.POST.get('nombre')
-        siglas = request.POST.get('siglas', '')
-        logo_file = request.FILES.get('logo', None)
-        expediente_file = request.FILES.get('expediente_pdf', None)
-        centro_id = request.POST.get('centro_id', '')
-        proceso_id = request.POST.get('proceso_id', '')
-        integrantes_raw = request.POST.get('integrantes_json', None)
-        candidato_alcalde = request.POST.get('candidato_alcalde', '')
+        try:
+            nombre = request.POST.get('nombre')
+            siglas = request.POST.get('siglas', '')
+            descripcion = request.POST.get('descripcion', '')
+            logo_file = request.FILES.get('logo', None)
+            expediente_file = request.FILES.get('expediente_pdf', None)
+            centro_id = request.POST.get('centro_id', '')
+            proceso_id = request.POST.get('proceso_id', '')
+            integrantes_raw = request.POST.get('integrantes_json', '')
+            print("DEBUG INTEGRANTES RAW:", integrantes_raw)
 
-        if nombre:
-            if proceso_id:
-                proceso = get_object_or_404(ProcesoElectoral, pk=int(proceso_id))
-            elif centro_id:
-                centro_obj = get_object_or_404(CentroPoblado, pk=int(centro_id))
-                proceso = ProcesoElectoral.objects.filter(distritos=centro_obj.distrito).first() or ProcesoElectoral.objects.first()
-            else:
-                proceso = obj.proceso or ProcesoElectoral.objects.first()
-
-            if centro_id:
-                centro_obj = get_object_or_404(CentroPoblado, pk=int(centro_id))
-            else:
-                centro_obj = obj.centro_poblado
-
-            if centro_obj and centro_obj.bloqueado:
-                msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten modificaciones.'
+            if not nombre:
+                msg = 'Ingrese el nombre del partido político.'
                 if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                    return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
-                messages.error(request, msg_err)
-                referer = request.META.get('HTTP_REFERER')
-                return redirect(referer or 'partidos_list')
+                    return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                messages.error(request, msg)
+                return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+
+            centro_obj = CentroPoblado.objects.filter(pk=int(centro_id)).first() if centro_id and str(centro_id).isdigit() else obj.centro_poblado
+            proceso = NombreProceso.objects.filter(pk=int(proceso_id)).first() if proceso_id and str(proceso_id).isdigit() else obj.proceso
+
+            if centro_obj and proceso:
+                proceso_cp = ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso, centro_poblado=centro_obj).first()
+                if proceso_cp and proceso_cp.bloqueado:
+                    msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten modificaciones.'
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                    messages.error(request, msg_err)
+                    return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+
+                existing_partido = PartidoPolitico.objects.filter(
+                    centro_poblado=centro_obj,
+                    proceso=proceso,
+                    nombre__iexact=nombre.strip()
+                ).exclude(pk=obj.pk).exists()
+
+                if existing_partido:
+                    msg_err = f'Error: El partido político "{nombre.strip()}" ya se encuentra registrado en este centro poblado.'
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                    messages.error(request, msg_err)
+                    return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+
+            if integrantes_raw is not None and integrantes_raw != '':
+                try:
+                    integrantes_data = json.loads(integrantes_raw)
+                    seen_dnis = set()
+                    seen_cargos = set()
+                    for item in integrantes_data:
+                        dni_val = (item.get('dni') or '').strip()
+                        cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                        if dni_val:
+                            if dni_val in seen_dnis:
+                                msg_err = f"Error de validación: El DNI '{dni_val}' está repetido entre los integrantes."
+                                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                                    return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                                messages.error(request, msg_err)
+                                return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+                            seen_dnis.add(dni_val)
+                        if cargo_nombre in seen_cargos:
+                            msg_err = f"Error de validación: El tipo de cargo '{cargo_nombre}' está repetido. Solo puede haber un integrante por tipo de cargo."
+                            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                            messages.error(request, msg_err)
+                            return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+                        seen_cargos.add(cargo_nombre)
+                except Exception as json_err:
+                    msg_err = f"Error al procesar los integrantes: {str(json_err)}"
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                    messages.error(request, msg_err)
+                    return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
 
             obj.nombre = nombre.strip()
+            obj.partido_politico = nombre.strip()
             obj.siglas = siglas.strip() if siglas else ''
+            obj.descripcion = descripcion.strip() if descripcion else ''
+            obj.proceso = proceso
+            obj.centro_poblado = centro_obj
+
             if logo_file:
                 if obj.logo:
                     try:
                         obj.logo.delete(save=False)
                     except Exception as e:
-                        print("Error deleting old logo file:", e)
+                        print("Error deleting old logo:", e)
                 obj.logo = logo_file
+
             if expediente_file:
                 if obj.expediente_pdf:
                     try:
                         obj.expediente_pdf.delete(save=False)
                     except Exception as e:
-                        print("Error deleting old expediente_pdf file:", e)
+                        print("Error deleting old expediente:", e)
                 obj.expediente_pdf = expediente_file
 
-            obj.proceso = proceso
-            obj.centro_poblado = centro_obj
             obj.save()
+            print("DEBUG INTEGRANTES UPDATE RAW:", integrantes_raw)
 
-            if proceso and centro_obj:
-                has_created_integrante = False
-                target_expediente = expediente_file if expediente_file else obj.expediente_pdf
+            if integrantes_raw is not None and integrantes_raw != '':
+                integrantes_data = json.loads(integrantes_raw)
+                seen_dnis = set()
+                seen_cargos = set()
+                for item in integrantes_data:
+                    dni_val = (item.get('dni') or '').strip()
+                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                    if dni_val:
+                        if dni_val in seen_dnis:
+                            msg_err = f"Error de validación: El DNI '{dni_val}' está repetido entre los integrantes."
+                            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                            messages.error(request, msg_err)
+                            return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+                        seen_dnis.add(dni_val)
+                    if cargo_nombre in seen_cargos:
+                        msg_err = f"Error de validación: El tipo de cargo '{cargo_nombre}' está repetido. Solo puede haber un integrante por tipo de cargo."
+                        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                            return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                        messages.error(request, msg_err)
+                        return redirect(request.META.get('HTTP_REFERER') or 'partidos_list')
+                    seen_cargos.add(cargo_nombre)
 
-                if integrantes_raw is not None:
-                    try:
-                        integrantes_data = json.loads(integrantes_raw)
-                        IntegranteLista.objects.filter(proceso=proceso, centro_poblado=centro_obj, partido=obj).delete()
+                IntegranteLista.objects.filter(partidos_politicos=obj).delete()
 
-                        for item in integrantes_data:
-                            ap_pat = item.get('apellido_paterno', '').strip()
-                            ap_mat = item.get('apellido_materno', '').strip()
-                            noms = item.get('nombres', '').strip()
-                            dni_val = item.get('dni', '').strip()
+                for item in integrantes_data:
+                    ap_pat = (item.get('apellido_paterno') or '').strip()
+                    ap_mat = (item.get('apellido_materno') or '').strip()
+                    noms = (item.get('nombres') or '').strip()
+                    dni_val = (item.get('dni') or '').strip()
+                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
 
-                            if ap_pat and not is_valid_name(ap_pat):
-                                continue
-                            if ap_mat and not is_valid_name(ap_mat):
-                                continue
-                            if noms and not is_valid_name(noms):
-                                continue
-                            if dni_val and not is_valid_dni(dni_val):
-                                dni_val = ''
+                    apellidos = f"{ap_pat} {ap_mat}".strip()
+                    full_name = f"{apellidos}, {noms}" if (apellidos and noms) else (apellidos or noms or (item.get('nombres_apellidos') or '').strip())
 
-                            apellidos = f"{ap_pat} {ap_mat}".strip()
-                            if apellidos and noms:
-                                full_name = f"{apellidos}, {noms}"
-                            elif apellidos:
-                                full_name = apellidos
-                            elif noms:
-                                full_name = noms
-                            else:
-                                full_name = item.get('nombres_apellidos', '').strip()
-                            cargo_val = item.get('cargo', 'Regidor')
+                    tipo_cargo_obj, _ = TipoCargo.objects.get_or_create(cargo=cargo_nombre)
 
-                            if full_name:
-                                i_obj = IntegranteLista.objects.create(
-                                    proceso=proceso,
-                                    centro_poblado=centro_obj,
-                                    partido=obj,
-                                    nombres_apellidos=full_name,
-                                    apellido_paterno=ap_pat,
-                                    apellido_materno=ap_mat,
-                                    nombres=noms,
-                                    dni=dni_val,
-                                    cargo=cargo_val,
-                                    expediente_pdf=target_expediente
-                                )
-                                has_created_integrante = True
-                    except Exception as err:
-                        print(f"Error parsing integrantes JSON: {err}")
-
-                elif candidato_alcalde:
-                    alcalde_obj = IntegranteLista.objects.filter(proceso=proceso, centro_poblado=centro_obj, partido=obj, cargo__icontains='Alcalde').first()
-                    if alcalde_obj:
-                        alcalde_obj.nombres_apellidos = candidato_alcalde.strip()
-                        if target_expediente:
-                            alcalde_obj.expediente_pdf = target_expediente
-                        alcalde_obj.save()
-                        has_created_integrante = True
-                    else:
-                        i_obj = IntegranteLista.objects.create(
-                            proceso=proceso,
-                            centro_poblado=centro_obj,
-                            partido=obj,
-                            cargo='Candidato a Alcalde',
-                            nombres_apellidos=candidato_alcalde.strip(),
-                            expediente_pdf=target_expediente
+                    if full_name:
+                        IntegranteLista.objects.create(
+                            partidos_politicos=obj,
+                            nombre=full_name,
+                            apellido_paterno=ap_pat,
+                            apellido_materno=ap_mat,
+                            nombres=noms,
+                            dni=dni_val,
+                            tipo_cargo=tipo_cargo_obj
                         )
-                        has_created_integrante = True
 
-                if not has_created_integrante and not IntegranteLista.objects.filter(proceso=proceso, centro_poblado=centro_obj, partido=obj).exists():
-                    i_obj = IntegranteLista.objects.create(
-                        proceso=proceso,
-                        centro_poblado=centro_obj,
-                        partido=obj,
-                        cargo='Registrado',
-                        nombres_apellidos='',
-                        expediente_pdf=target_expediente
-                    )
+            log_audit(request, 'MODIFICACION', 'PartidoPolitico', obj.id, f"Actualización del partido político: {nombre}")
+            success_msg = 'Partido político actualizado correctamente.'
 
-                if target_expediente:
-                    for i in IntegranteLista.objects.filter(proceso=proceso, centro_poblado=centro_obj, partido=obj):
-                        if not i.expediente_pdf:
-                            i.expediente_pdf = target_expediente
-                            i.save()
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'success', 'message': success_msg})
 
-                if expediente_file and not integrantes_raw and not candidato_alcalde:
-                        for i in IntegranteLista.objects.filter(proceso=proceso, centro_poblado=centro_obj, partido=obj):
-                            i.expediente_pdf = expediente_file
-                            i.save()
+            messages.success(request, success_msg)
+        except Exception as e:
+            err_msg = f'Error al actualizar el partido político: {str(e)}'
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
 
-            log_audit(request, 'MODIFICACION', 'PartidoPolitico', obj.id, f"Actualización del partido: {obj.nombre}")
-            messages.success(request, 'Partido político actualizado correctamente.')
-        else:
-            messages.error(request, 'Ingrese el nombre del partido político.')
-
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            if centro_obj:
-                return centro_poblado_detail(request, pk=centro_obj.id, proceso_pk=proceso.id if proceso else None)
-            return JsonResponse({'status': 'success', 'message': 'Partido político actualizado correctamente.'})
-
-        referer = request.META.get('HTTP_REFERER')
+        referer = request.POST.get('next') or request.META.get('HTTP_REFERER')
         if referer:
             return redirect(referer)
     return redirect('partidos_list')
@@ -2044,61 +2305,47 @@ def partido_update(request, pk):
 def partido_delete(request, pk):
     obj = get_object_or_404(PartidoPolitico, pk=pk)
     if request.method == 'POST':
-        nombre = obj.nombre
-        centro_id_post = request.POST.get('centro_id')
-        centro_obj = obj.centro_poblado or (CentroPoblado.objects.filter(pk=int(centro_id_post)).first() if centro_id_post and centro_id_post.isdigit() else None)
-        proceso_obj = obj.proceso
+        nombre = obj.partido_politico or obj.nombre
+        centro = obj.centro_poblado
+        proceso = obj.proceso
 
-        if centro_obj and centro_obj.bloqueado:
-            msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten eliminaciones.'
-            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
-            messages.error(request, msg_err)
+        mesas_exist = False
+        if centro:
+            mesas_exist = Mesa.objects.filter(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado=centro).exists()
+        elif proceso:
+            mesas_exist = Mesa.objects.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso).exists()
+
+        if centro:
+            total_partidos = PartidoPolitico.objects.filter(centro_poblado=centro).count()
+        elif proceso:
+            total_partidos = PartidoPolitico.objects.filter(proceso=proceso).count()
+        else:
+            total_partidos = PartidoPolitico.objects.count()
+
+        if mesas_exist and total_partidos <= 1:
+            messages.error(request, f'No se puede eliminar el último partido político ("{nombre}") mientras existan mesas electorales registradas. Elimine primero las mesas.')
             referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'partidos_list')
+            if referer:
+                return redirect(referer)
+            return redirect('partidos_list')
 
-        if obj.logo:
-            try:
-                obj.logo.delete(save=False)
-            except Exception as e:
-                print("Error deleting logo on partido_delete:", e)
+        # Ajustar cantidad_votantes en cada Votacion afectada por los votos de este partido
+        votos_partido_qs = VotacionPartido.objects.filter(partidos_politicos=obj)
+        for vp in votos_partido_qs:
+            mesa_obj = vp.mesa
+            votos_cant = vp.cantidad
+            if votos_cant > 0:
+                votacion_record = Votacion.objects.filter(mesa=mesa_obj).first()
+                if votacion_record:
+                    votacion_record.cantidad_votantes = max(0, votacion_record.cantidad_votantes - votos_cant)
+                    votacion_record.save()
 
-        if obj.expediente_pdf:
-            try:
-                obj.expediente_pdf.delete(save=False)
-            except Exception as e:
-                print("Error deleting expediente_pdf on partido_delete:", e)
-
-        # Delete files and records of all linked integrantes
-        for i in IntegranteLista.objects.filter(partido=obj):
-            if i.expediente_pdf:
-                try:
-                    i.expediente_pdf.delete(save=False)
-                except Exception as e:
-                    print("Error deleting integrante expediente_pdf:", e)
+        for i in IntegranteLista.objects.filter(partidos_politicos=obj):
             i.delete()
-
-        # Delete the political party itself
         obj.delete()
 
-        # Recalculate votes for all mesas/actas in this centro poblado / process
-        if centro_obj:
-            for mesa in MesaElectoral.objects.filter(centro_poblado=centro_obj, proceso=proceso_obj):
-                if hasattr(mesa, 'acta') and mesa.acta:
-                    acta = mesa.acta
-                    sum_votos = sum(vp.votos for vp in acta.votos_partidos.all())
-                    acta.votos_validos = sum_votos
-                    acta.total_votos = sum_votos + acta.votos_blancos + acta.votos_nulos + acta.votos_impugnados
-                    acta.save()
-
-        log_audit(request, 'ELIMINACION', 'PartidoPolitico', pk, f"Eliminación del partido político '{nombre}' y todos sus integrantes")
-        messages.success(request, f'El partido político "{nombre}" y todos sus integrantes fueron eliminados correctamente.')
-
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            if centro_obj:
-                return centro_poblado_detail(request, pk=centro_obj.id, proceso_pk=proceso_obj.id if proceso_obj else None)
-            return JsonResponse({'status': 'success', 'message': f'El partido político "{nombre}" y todos sus integrantes fueron eliminados correctamente.'})
-
+        log_audit(request, 'ELIMINACION', 'PartidoPolitico', pk, f"Eliminación del partido político '{nombre}'")
+        messages.success(request, f'El partido político "{nombre}" fue eliminado correctamente y sus votos fueron devueltos a los electores no votantes.')
         referer = request.META.get('HTTP_REFERER')
         if referer:
             return redirect(referer)
@@ -2126,44 +2373,47 @@ def listas_list(request):
     centro_id = request.GET.get('centro_id', '')
 
     integrantes = IntegranteLista.objects.select_related(
-        'proceso', 'partido', 'centro_poblado', 'centro_poblado__distrito', 'centro_poblado__distrito__provincia'
+        'partidos_politicos', 'tipo_cargo'
     ).all()
 
-    procesos = ProcesoElectoral.objects.all()
+    procesos = NombreProceso.objects.all()
     provincias = Provincia.objects.prefetch_related('distritos__centros_poblados').all()
 
     if proceso_id:
         try:
-            integrantes = integrantes.filter(proceso_id=int(proceso_id))
+            integrantes = integrantes.filter(partidos_politicos__proceso_id=int(proceso_id))
         except ValueError:
             pass
     if provincia_id:
         try:
-            integrantes = integrantes.filter(centro_poblado__distrito__provincia_id=int(provincia_id))
+            integrantes = integrantes.filter(partidos_politicos__centro_poblado__distrito__provincia_id=int(provincia_id))
         except ValueError:
             pass
     if distrito_id:
         try:
-            integrantes = integrantes.filter(centro_poblado__distrito_id=int(distrito_id))
+            integrantes = integrantes.filter(partidos_politicos__centro_poblado__distrito_id=int(distrito_id))
         except ValueError:
             pass
     if centro_id:
         try:
-            integrantes = integrantes.filter(centro_poblado_id=int(centro_id))
+            integrantes = integrantes.filter(partidos_politicos__centro_poblado_id=int(centro_id))
         except ValueError:
             pass
     if query:
         integrantes = integrantes.filter(
-            Q(nombres_apellidos__icontains=query) |
+            Q(nombre__icontains=query) |
+            Q(nombres__icontains=query) |
+            Q(apellido_paterno__icontains=query) |
+            Q(apellido_materno__icontains=query) |
             Q(dni__icontains=query) |
-            Q(cargo__icontains=query)
+            Q(tipo_cargo__cargo__icontains=query)
         )
 
     total_count = integrantes.count()
-    alcaldes_count = integrantes.filter(cargo__icontains='alcalde').count()
+    alcaldes_count = integrantes.filter(tipo_cargo__cargo__icontains='alcalde').count()
     regidores_count = max(0, total_count - alcaldes_count)
 
-    paginator = Paginator(integrantes.order_by('partido__nombre', 'cargo'), 10)
+    paginator = Paginator(integrantes.order_by('partidos_politicos__nombre', 'tipo_cargo__cargo'), 10)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
 
@@ -2244,44 +2494,42 @@ def mesas_list(request):
     distrito_id = request.GET.get('distrito_id', '')
     centro_id = request.GET.get('centro_id', '')
 
-    mesas = MesaElectoral.objects.select_related(
-        'proceso', 'centro_poblado', 'centro_poblado__distrito', 'centro_poblado__distrito__provincia', 'acta'
-    ).all()
+    mesas = MesaElectoral.objects.all()
 
-    procesos = ProcesoElectoral.objects.all()
+    procesos = NombreProceso.objects.all()
 
     selected_proceso_id = ''
     if proceso_id:
         try:
             selected_proceso_id = int(proceso_id)
-            mesas = mesas.filter(proceso_id=selected_proceso_id)
+            mesas = mesas.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso_id=selected_proceso_id)
         except ValueError:
             pass
 
     if distrito_id:
         try:
-            mesas = mesas.filter(centro_poblado__distrito_id=int(distrito_id))
+            mesas = mesas.filter(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado__distrito_id=int(distrito_id))
         except ValueError:
             pass
 
     if centro_id:
         try:
-            mesas = mesas.filter(centro_poblado_id=int(centro_id))
+            mesas = mesas.filter(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado_id=int(centro_id))
         except ValueError:
             pass
 
     if query:
         mesas = mesas.filter(
-            Q(numero_mesa__icontains=query) |
-            Q(centro_poblado__nombre__icontains=query) |
-            Q(centro_poblado__ubigeo__icontains=query) |
-            Q(centro_poblado__distrito__nombre__icontains=query)
-        )
+            Q(num_mesa__icontains=query) |
+            Q(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado__nombre__icontains=query) |
+            Q(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado__ubigeo__icontains=query) |
+            Q(votaciones__proceso_electoral__proceso_centro_poblado__centro_poblado__distrito__nombre__icontains=query)
+        ).distinct()
 
-    mesas = mesas.annotate(mesa_int=Cast('numero_mesa', IntegerField())).order_by('centro_poblado__nombre', 'mesa_int', 'numero_mesa')
+    mesas = mesas.annotate(mesa_int=Cast('num_mesa', IntegerField())).order_by('mesa_int', 'num_mesa')
 
     total_count = mesas.count()
-    registradas_count = mesas.filter(acta__documento_pdf__isnull=False).exclude(acta__documento_pdf='').count()
+    registradas_count = sum(1 for m in mesas if m.acta and m.acta.documento_pdf)
     pendientes_count = max(0, total_count - registradas_count)
     pct_registradas = f"{round((registradas_count / total_count * 100), 1):.1f}" if total_count > 0 else "0.0"
 
@@ -2321,273 +2569,296 @@ def mesas_list(request):
 
 def mesa_create(request):
     if request.method == 'POST':
-        centro_id = request.POST.get('centro_id')
-        proceso_id = request.POST.get('proceso_id')
-        numero_mesa = request.POST.get('numero_mesa', '').strip()
-        electores_habiles = int(request.POST.get('electores_habiles') or 0)
-        observacion = request.POST.get('observacion', '').strip()
+        try:
+            centro_id = request.POST.get('centro_id')
+            proceso_id = request.POST.get('proceso_id')
+            numero_mesa_raw = request.POST.get('numero_mesa', '').strip()
+            observacion = request.POST.get('observacion', '').strip()
 
-        votos_validos = int(request.POST.get('votos_validos') or 0)
-        votos_blancos = int(request.POST.get('votos_blancos') or 0)
-        votos_nulos = int(request.POST.get('votos_nulos') or 0)
-        votos_impugnados = int(request.POST.get('votos_impugnados') or 0)
-        acta_pdf = request.FILES.get('acta_pdf')
-        acta_pdf_base64 = request.POST.get('acta_pdf_base64')
-        if not acta_pdf and acta_pdf_base64:
-            import base64
-            try:
-                imgstr = acta_pdf_base64.split(';base64,')[-1]
-                filename = request.POST.get('acta_pdf_filename') or "acta_mesa.pdf"
-                if '.' not in filename:
-                    filename = f"{filename}.pdf"
-                acta_pdf = ContentFile(base64.b64decode(imgstr), name=filename)
-            except Exception as e:
-                print("Error decoding base64 PDF selector file in mesa_create:", e)
+            numero_mesa_fmt = parse_mesa_number(numero_mesa_raw)
 
-        if not numero_mesa:
-            messages.error(request, 'El número de mesa es obligatorio.')
-            referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'mesas_list')
+            electores_habiles = parse_non_negative_int(
+                request.POST.get('electores_habiles') or request.POST.get('cantidad_votantes'),
+                'Electores hábiles'
+            )
+            votos_blancos = parse_non_negative_int(request.POST.get('votos_blancos'), 'Votos blancos')
+            votos_nulos = parse_non_negative_int(request.POST.get('votos_nulos'), 'Votos nulos')
+            votos_impugnados = parse_non_negative_int(request.POST.get('votos_impugnados'), 'Votos impugnados')
 
-        centro = get_object_or_404(CentroPoblado, pk=int(centro_id)) if centro_id else None
-        if centro and centro.bloqueado:
-            msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten nuevos registros.'
-            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
-            messages.error(request, msg_err)
-            referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'mesas_list')
-
-        if proceso_id:
-            proceso = get_object_or_404(ProcesoElectoral, pk=int(proceso_id))
-        elif centro:
-            proceso = ProcesoElectoral.objects.filter(distritos=centro.distrito).first() or ProcesoElectoral.objects.first()
-        else:
-            proceso = ProcesoElectoral.objects.first()
-
-        if not proceso:
-            messages.error(request, 'No existe un proceso electoral registrado para crear la mesa.')
-            referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'mesas_list')
-
-        # Check if political parties exist for this centro poblado
-        partidos_registrados = list(PartidoPolitico.objects.filter(
-            Q(proceso=proceso, centro_poblado=centro) |
-            Q(integrantes__proceso=proceso, integrantes__centro_poblado=centro)
-        ).distinct()) if centro else []
-
-        if centro and not partidos_registrados:
-            messages.error(request, 'No se puede registrar una mesa electoral porque no hay partidos políticos registrados para este centro poblado. Registre al menos un partido político primero.')
-            referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'mesas_list')
-
-        # Format numero_mesa as 3-digit zero-padded string (max 3 digits)
-        num_clean = re.sub(r'[^0-9]', '', str(numero_mesa))[:3]
-        if num_clean:
-            numero_mesa_fmt = f"{int(num_clean):03d}"
-        else:
-            numero_mesa_fmt = "001"
-
-        # Compute party votes before creating records
-        has_party_votes = any(f'votos_partido_{p.id}' in request.POST for p in partidos_registrados)
-        sum_votos_partidos = 0
-        party_votes_to_create = []
-        for p in partidos_registrados:
-            v_key = f'votos_partido_{p.id}'
-            if v_key in request.POST:
-                v_cant = int(request.POST.get(v_key) or 0)
-                party_votes_to_create.append((p, v_cant))
-                sum_votos_partidos += v_cant
-
-        if has_party_votes and (sum_votos_partidos > 0 or votos_validos == 0):
-            votos_validos = sum_votos_partidos
-
-        # Validation: Total votes cannot exceed electores habiles
-        total_votos_final = votos_validos + votos_blancos + votos_nulos + votos_impugnados
-        if electores_habiles > 0 and total_votos_final > electores_habiles:
-            msg_err = f'Error de validación: La suma total de votos ({total_votos_final}) supera a los Electores Hábiles en Mesa ({electores_habiles}).'
-            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
-            messages.error(request, msg_err)
-            referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'mesas_list')
-
-        mesa = MesaElectoral.objects.create(
-            proceso=proceso,
-            centro_poblado=centro,
-            numero_mesa=numero_mesa_fmt,
-            electores_habiles=electores_habiles
-        )
-
-        acta = ActaElectoral.objects.create(
-            mesa=mesa,
-            votos_validos=votos_validos,
-            votos_blancos=votos_blancos,
-            votos_nulos=votos_nulos,
-            votos_impugnados=votos_impugnados,
-            total_votos=total_votos_final,
-            observaciones=observacion,
-        )
-
-        for p, v_cant in party_votes_to_create:
-            VotoPartidoMesa.objects.create(acta=acta, partido=p, votos=v_cant)
-
-        if acta_pdf:
-            pdf_name = getattr(acta_pdf, 'name', None) or f"acta-{numero_mesa_fmt}.pdf"
-            if '.' not in pdf_name:
-                pdf_name = f"{pdf_name}.pdf"
-            expected_path = get_upload_path_acta(acta, pdf_name)
-            if default_storage.exists(expected_path):
-                try:
-                    default_storage.delete(expected_path)
-                except Exception as e:
-                    print("Error removing existing file at expected_path:", e)
-            acta.documento_pdf.save(pdf_name, acta_pdf, save=True)
-
-            if centro:
-                try:
-                    auto_consolidar_pdf_centro(centro, proceso)
-                except Exception as e:
-                    print("Error auto-consolidating pdf on mesa_create:", e)
-
-        log_audit(request, 'CREACION', 'MesaElectoral', mesa.id, f"Creación de mesa N° {numero_mesa_fmt}")
-        messages.success(request, f'Mesa N° {numero_mesa_fmt} registrada correctamente.')
-
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            if centro:
-                return centro_poblado_detail(request, pk=centro.id, proceso_pk=proceso.id if proceso else None)
-            return JsonResponse({'status': 'success', 'message': f'Mesa N° {numero_mesa_fmt} registrada correctamente.'})
-
-        referer = request.META.get('HTTP_REFERER')
-        if referer:
-            return redirect(referer)
-        return redirect('mesas_list')
-    return redirect('mesas_list')
-
-def mesa_update(request, pk):
-    mesa = get_object_or_404(MesaElectoral, pk=pk)
-    if request.method == 'POST':
-        if mesa.centro_poblado and mesa.centro_poblado.bloqueado:
-            msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten modificaciones.'
-            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
-            messages.error(request, msg_err)
-            referer = request.META.get('HTTP_REFERER')
-            return redirect(referer or 'mesas_list')
-
-        proceso_id = request.POST.get('proceso_id')
-        if proceso_id:
-            mesa.proceso_id = int(proceso_id)
-
-        numero_mesa = request.POST.get('numero_mesa', '').strip()
-        electores_habiles = int(request.POST.get('electores_habiles') or 0)
-        observacion = request.POST.get('observacion', '').strip()
-
-        votos_validos = int(request.POST.get('votos_validos') or 0)
-        votos_blancos = int(request.POST.get('votos_blancos') or 0)
-        votos_nulos = int(request.POST.get('votos_nulos') or 0)
-        votos_impugnados = int(request.POST.get('votos_impugnados') or 0)
-        acta_pdf = request.FILES.get('acta_pdf')
-        acta_pdf_base64 = request.POST.get('acta_pdf_base64')
-        if not acta_pdf and acta_pdf_base64:
-            import base64
-            try:
-                imgstr = acta_pdf_base64.split(';base64,')[-1]
-                filename = request.POST.get('acta_pdf_filename') or f"acta_{mesa.numero_mesa}.pdf"
-                if '.' not in filename:
-                    filename = f"{filename}.pdf"
-                acta_pdf = ContentFile(base64.b64decode(imgstr), name=filename)
-            except Exception as e:
-                print("Error decoding base64 PDF selector file in mesa_update:", e)
-
-        if numero_mesa:
-            num_clean = re.sub(r'[^0-9]', '', str(numero_mesa))[:3]
-            if num_clean:
-                numero_mesa_fmt = f"{int(num_clean):03d}"
-            else:
-                numero_mesa_fmt = "001"
-
-            partidos_registrados = list(PartidoPolitico.objects.filter(
-                Q(proceso=mesa.proceso, centro_poblado=mesa.centro_poblado) |
-                Q(integrantes__proceso=mesa.proceso, integrantes__centro_poblado=mesa.centro_poblado)
-            ).distinct()) if mesa.centro_poblado else []
-
-            has_party_votes = any(f'votos_partido_{p.id}' in request.POST for p in partidos_registrados)
             sum_votos_partidos = 0
-            for p in partidos_registrados:
-                v_key = f'votos_partido_{p.id}'
-                if v_key in request.POST:
-                    sum_votos_partidos += int(request.POST.get(v_key) or 0)
+            party_votes_to_create = []
+            for key, val in request.POST.items():
+                if key.startswith('votos_partido_'):
+                    party_id = key.replace('votos_partido_', '')
+                    if party_id.isdigit():
+                        v_cant = parse_non_negative_int(val, 'Los votos del partido político')
+                        party_votes_to_create.append((party_id, v_cant))
+                        sum_votos_partidos += v_cant
 
-            if has_party_votes and (sum_votos_partidos > 0 or votos_validos == 0):
-                votos_validos = sum_votos_partidos
+            total_votos_calculado = sum_votos_partidos + votos_blancos + votos_nulos + votos_impugnados
 
-            total_votos_final = votos_validos + votos_blancos + votos_nulos + votos_impugnados
-            if electores_habiles > 0 and total_votos_final > electores_habiles:
-                msg_err = f'Error de validación: La suma total de votos ({total_votos_final}) supera a los Electores Hábiles en Mesa ({electores_habiles}).'
+            if electores_habiles > 0 and total_votos_calculado > electores_habiles:
+                msg_err = f'Error de validación: La suma total de votos ({total_votos_calculado}) supera a los Electores Hábiles en Mesa ({electores_habiles}).'
                 if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                     return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
                 messages.error(request, msg_err)
-                referer = request.META.get('HTTP_REFERER')
-                return redirect(referer or 'mesas_list')
+                return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
 
-            mesa.numero_mesa = numero_mesa_fmt
-            mesa.electores_habiles = electores_habiles
-            mesa.save()
+            acta_pdf = request.FILES.get('acta_pdf')
+            acta_pdf_base64 = request.POST.get('acta_pdf_base64')
 
-            acta, created = ActaElectoral.objects.get_or_create(mesa=mesa)
-            acta.observaciones = observacion
-
-            if has_party_votes:
-                for p in partidos_registrados:
-                    v_key = f'votos_partido_{p.id}'
-                    if v_key in request.POST:
-                        v_cant = int(request.POST.get(v_key) or 0)
-                        VotoPartidoMesa.objects.update_or_create(acta=acta, partido=p, defaults={'votos': v_cant})
-
-            acta.votos_validos = votos_validos
-            acta.votos_blancos = votos_blancos
-            acta.votos_nulos = votos_nulos
-            acta.votos_impugnados = votos_impugnados
-            acta.total_votos = total_votos_final
-            if acta_pdf:
-                if acta.documento_pdf:
-                    try:
-                        acta.documento_pdf.delete(save=False)
-                    except Exception as e:
-                        print("Error deleting old acta_pdf file:", e)
-                pdf_name = getattr(acta_pdf, 'name', None) or f"acta-{numero_mesa_fmt}.pdf"
-                if '.' not in pdf_name:
-                    pdf_name = f"{pdf_name}.pdf"
-                expected_path = get_upload_path_acta(acta, pdf_name)
-                if default_storage.exists(expected_path):
-                    try:
-                        default_storage.delete(expected_path)
-                    except Exception as e:
-                        print("Error removing existing file at expected_path:", e)
-                acta.documento_pdf.save(pdf_name, acta_pdf, save=False)
-            acta.save()
-
-            if mesa.centro_poblado:
+            if not acta_pdf and acta_pdf_base64:
+                import base64
                 try:
-                    auto_consolidar_pdf_centro(mesa.centro_poblado, mesa.proceso)
+                    imgstr = acta_pdf_base64.split(';base64,')[-1]
+                    filename = request.POST.get('acta_pdf_filename') or f"acta_{numero_mesa_fmt}.pdf"
+                    if '.' not in filename:
+                        filename = f"{filename}.pdf"
+                    acta_pdf = ContentFile(base64.b64decode(imgstr), name=filename)
                 except Exception as e:
-                    print("Error auto-consolidating pdf on mesa_update:", e)
+                    print("Error decoding base64 PDF in mesa_create:", e)
 
-            log_audit(request, 'MODIFICACION', 'MesaElectoral', mesa.id, f"Actualización de mesa N° {mesa.numero_mesa}")
-            messages.success(request, f'Mesa N° {mesa.numero_mesa} actualizada correctamente.')
-        else:
-            messages.error(request, 'Ingrese el número de mesa.')
+            centro = CentroPoblado.objects.filter(pk=int(centro_id)).first() if centro_id and str(centro_id).isdigit() else None
+            proceso_nombre = NombreProceso.objects.filter(pk=int(proceso_id)).first() if proceso_id and str(proceso_id).isdigit() else NombreProceso.objects.first()
 
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            if mesa.centro_poblado:
-                return centro_poblado_detail(request, pk=mesa.centro_poblado.id, proceso_pk=mesa.proceso.id if mesa.proceso else None)
-            return JsonResponse({'status': 'success', 'message': f'Mesa N° {mesa.numero_mesa} actualizada correctamente.'})
+            if centro and proceso_nombre:
+                proceso_cp = ProcesoCentroPoblado.objects.filter(nombre_proceso=proceso_nombre, centro_poblado=centro).first()
+                if proceso_cp and proceso_cp.bloqueado:
+                    msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten nuevos registros.'
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                    messages.error(request, msg_err)
+                    return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
 
-        referer = request.META.get('HTTP_REFERER')
+            with transaction.atomic():
+                # Ensure ProcesoCentroPoblado and ProcesoElectoral exist
+                proc_cp, _ = ProcesoCentroPoblado.objects.get_or_create(
+                    nombre_proceso=proceso_nombre,
+                    centro_poblado=centro,
+                    defaults={'nombre': proceso_nombre.nombre if proceso_nombre else 'Proceso', 'fecha': proceso_nombre.fecha if proceso_nombre else '2026-01-01'}
+                )
+                proceso_electoral_obj, _ = ProcesoElectoral.objects.get_or_create(
+                    proceso_centro_poblado=proc_cp
+                )
+
+                # Check if this mesa number is already registered for this centro poblado and proceso
+                existing_mesa_qs = Mesa.objects.filter(
+                    votaciones__proceso_electoral=proceso_electoral_obj,
+                    num_mesa=numero_mesa_fmt
+                ).exists()
+
+                if existing_mesa_qs:
+                    msg_err = f'Error: La Mesa N° {numero_mesa_fmt} ya se encuentra registrada para este centro poblado y proceso.'
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                    messages.error(request, msg_err)
+                    return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
+
+                # Create Mesa
+                mesa = Mesa.objects.create(num_mesa=numero_mesa_fmt)
+
+                # Save optional acta document in documentos table if uploaded
+                documento_acta = None
+                if acta_pdf:
+                    tipo_doc, _ = TipoDocumento.objects.get_or_create(nombre='Acta Electoral Individual')
+                    partidos_reg = PartidoPolitico.objects.filter(centro_poblado=centro) if centro else PartidoPolitico.objects.none()
+                    first_party = partidos_reg.first()
+                    doc = Documento(
+                        nombre=f"Acta Mesa {numero_mesa_fmt}",
+                        archivo=acta_pdf,
+                        tipo_documento=tipo_doc
+                    )
+                    doc._centro_poblado = centro
+                    doc._partido = first_party
+                    doc._numero_mesa = numero_mesa_fmt
+                    doc.save()
+                    documento_acta = doc
+
+                # Create Votacion record (mesa acta summary)
+                votacion_obj, _ = Votacion.objects.get_or_create(
+                    mesa=mesa,
+                    proceso_electoral=proceso_electoral_obj,
+                    defaults={
+                        'documento_acta_individual': documento_acta,
+                        'cantidad_votantes': electores_habiles,
+                        'voto_blanco': votos_blancos,
+                        'voto_nulo': votos_nulos,
+                        'voto_impugnado': votos_impugnados,
+                        'observaciones': observacion
+                    }
+                )
+
+                # Save party votes in VotacionPartido
+                for party_id, v_cant in party_votes_to_create:
+                    party = PartidoPolitico.objects.filter(pk=int(party_id)).first()
+                    if party:
+                        VotacionPartido.objects.update_or_create(
+                            mesa=mesa,
+                            partidos_politicos=party,
+                            defaults={'cantidad': v_cant}
+                        )
+
+            log_audit(request, 'CREACION', 'Mesa', mesa.id, f"Registro de mesa N° {numero_mesa_fmt}")
+            success_msg = f'Mesa N° {numero_mesa_fmt} registrada correctamente.'
+
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'success', 'message': success_msg})
+
+            messages.success(request, success_msg)
+        except ValueError as ve:
+            err_msg = str(ve)
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
+        except Exception as e:
+            err_msg = f'Error al registrar la mesa: {str(e)}'
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
+
+        referer = request.POST.get('next') or request.META.get('HTTP_REFERER')
         if referer:
             return redirect(referer)
         return redirect('mesas_list')
+
+    return redirect('mesas_list')
+
+def mesa_update(request, pk):
+    mesa = get_object_or_404(Mesa, pk=pk)
+    if request.method == 'POST':
+        try:
+            numero_mesa_raw = request.POST.get('numero_mesa', '').strip()
+            observacion = request.POST.get('observacion', '').strip()
+
+            numero_mesa_fmt = parse_mesa_number(numero_mesa_raw)
+
+            electores_habiles = parse_non_negative_int(
+                request.POST.get('electores_habiles') or request.POST.get('cantidad_votantes'),
+                'Electores hábiles'
+            )
+            votos_blancos = parse_non_negative_int(request.POST.get('votos_blancos'), 'Votos blancos')
+            votos_nulos = parse_non_negative_int(request.POST.get('votos_nulos'), 'Votos nulos')
+            votos_impugnados = parse_non_negative_int(request.POST.get('votos_impugnados'), 'Votos impugnados')
+            acta_pdf = request.FILES.get('acta_pdf')
+            acta_pdf_base64 = request.POST.get('acta_pdf_base64')
+
+            if not acta_pdf and acta_pdf_base64:
+                import base64
+                try:
+                    imgstr = acta_pdf_base64.split(';base64,')[-1]
+                    filename = request.POST.get('acta_pdf_filename') or f"acta_{numero_mesa_fmt}.pdf"
+                    if '.' not in filename:
+                        filename = f"{filename}.pdf"
+                    acta_pdf = ContentFile(base64.b64decode(imgstr), name=filename)
+                except Exception as e:
+                    print("Error decoding base64 PDF in mesa_update:", e)
+
+            # Sum party votes (automatically calculated on backend)
+            sum_votos_partidos = 0
+            party_votes_to_update = []
+            for key, val in request.POST.items():
+                if key.startswith('votos_partido_'):
+                    party_id = key.replace('votos_partido_', '')
+                    if party_id.isdigit():
+                        v_cant = parse_non_negative_int(val, 'Los votos del partido político')
+                        party_votes_to_update.append((party_id, v_cant))
+                        sum_votos_partidos += v_cant
+
+            total_votos_calculado = sum_votos_partidos + votos_blancos + votos_nulos + votos_impugnados
+
+            if electores_habiles > 0 and total_votos_calculado > electores_habiles:
+                msg_err = f'Error de validación: La suma total de votos ({total_votos_calculado}) supera a los Electores Hábiles en Mesa ({electores_habiles}).'
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                messages.error(request, msg_err)
+                return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
+
+            with transaction.atomic():
+                votacion_obj = Votacion.objects.filter(mesa=mesa).first()
+                if votacion_obj:
+                    if votacion_obj.proceso_electoral and votacion_obj.proceso_electoral.proceso_centro_poblado and votacion_obj.proceso_electoral.proceso_centro_poblado.bloqueado:
+                        msg_err = 'Este centro poblado se encuentra bloqueado. No se permiten modificaciones.'
+                        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                            return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                        messages.error(request, msg_err)
+                        return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
+
+                    existing_mesa_qs = Mesa.objects.filter(
+                        votaciones__proceso_electoral=votacion_obj.proceso_electoral,
+                        num_mesa=numero_mesa_fmt
+                    ).exclude(pk=mesa.pk).exists()
+                    if existing_mesa_qs:
+                        msg_err = f'Error: La Mesa N° {numero_mesa_fmt} ya se encuentra registrada en este centro poblado y proceso.'
+                        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                            return JsonResponse({'status': 'error', 'message': msg_err}, status=400)
+                        messages.error(request, msg_err)
+                        return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
+
+                mesa.num_mesa = numero_mesa_fmt
+                mesa.save()
+
+                if votacion_obj:
+                    votacion_obj.cantidad_votantes = electores_habiles
+                    votacion_obj.voto_blanco = votos_blancos
+                    votacion_obj.voto_nulo = votos_nulos
+                    votacion_obj.voto_impugnado = votos_impugnados
+                    votacion_obj.observaciones = observacion
+
+                    if acta_pdf:
+                        partidos_reg = PartidoPolitico.objects.filter(centro_poblado=mesa.centro_poblado) if hasattr(mesa, 'centro_poblado') and mesa.centro_poblado else PartidoPolitico.objects.none()
+                        first_party = partidos_reg.first()
+                        if votacion_obj.documento_acta_individual:
+                            doc = votacion_obj.documento_acta_individual
+                            doc.archivo = acta_pdf
+                            doc.nombre = f"Acta Mesa {numero_mesa_fmt}"
+                            doc._centro_poblado = getattr(mesa, 'centro_poblado', None)
+                            doc._partido = first_party
+                            doc._numero_mesa = numero_mesa_fmt
+                            doc.save()
+                        else:
+                            tipo_doc, _ = TipoDocumento.objects.get_or_create(nombre='Acta Electoral Individual')
+                            doc = Documento(
+                                nombre=f"Acta Mesa {numero_mesa_fmt}",
+                                archivo=acta_pdf,
+                                tipo_documento=tipo_doc
+                            )
+                            doc._centro_poblado = getattr(mesa, 'centro_poblado', None)
+                            doc._partido = first_party
+                            doc._numero_mesa = numero_mesa_fmt
+                            doc.save()
+                            votacion_obj.documento_acta_individual = doc
+                    votacion_obj.save()
+
+                for party_id, v_cant in party_votes_to_update:
+                    party = PartidoPolitico.objects.filter(pk=int(party_id)).first()
+                    if party:
+                        VotacionPartido.objects.update_or_create(
+                            mesa=mesa,
+                            partidos_politicos=party,
+                            defaults={'cantidad': v_cant}
+                        )
+
+            log_audit(request, 'MODIFICACION', 'Mesa', mesa.id, f"Actualización de mesa N° {numero_mesa_fmt}")
+            success_msg = f'Mesa N° {numero_mesa_fmt} actualizada correctamente.'
+
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'success', 'message': success_msg})
+
+            messages.success(request, success_msg)
+        except ValueError as ve:
+            err_msg = str(ve)
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
+        except Exception as e:
+            err_msg = f'Error al actualizar la mesa: {str(e)}'
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
+
+        referer = request.POST.get('next') or request.META.get('HTTP_REFERER')
+        if referer:
+            return redirect(referer)
     return redirect('mesas_list')
 
 def mesa_delete(request, pk):
@@ -2636,7 +2907,7 @@ def actas_list(request):
     distrito_id = request.GET.get('distrito_id', '')
     centro_id = request.GET.get('centro_id', '')
 
-    procesos = ProcesoElectoral.objects.all()
+    procesos = NombreProceso.objects.all()
 
     selected_proceso_id = ''
     proceso_selected = None
@@ -2650,7 +2921,7 @@ def actas_list(request):
     if not proceso_selected and procesos.exists():
         proceso_selected = procesos.first()
 
-    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia', 'documento_padron').all()
+    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia').all()
 
     if distrito_id:
         try:
@@ -2674,9 +2945,9 @@ def actas_list(request):
 
     consolidated_list = []
     for cp in centros:
-        mesas_cp = MesaElectoral.objects.filter(centro_poblado=cp).select_related('acta').prefetch_related('acta__votos_partidos', 'acta__votos_partidos__partido')
+        mesas_cp = cp.mesas.all()
         if proceso_selected:
-            mesas_cp = mesas_cp.filter(proceso=proceso_selected)
+            mesas_cp = mesas_cp.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso_selected)
 
         v_validos = 0
         v_blancos = 0
@@ -2709,7 +2980,7 @@ def actas_list(request):
 
         total_votos = v_validos + v_blancos + v_nulos + v_impugnados
 
-        if cp.documento_padron and cp.documento_padron.cantidad_electores > 0:
+        if cp.documento_padron and hasattr(cp.documento_padron, 'cantidad_electores') and cp.documento_padron.cantidad_electores > 0:
             electores_total = cp.documento_padron.cantidad_electores
         else:
             electores_total = m_electores
@@ -2806,7 +3077,7 @@ def actas_imprimir(request):
     distrito_id = request.GET.get('distrito_id', '')
     centro_id = request.GET.get('centro_id', '')
 
-    procesos = ProcesoElectoral.objects.all()
+    procesos = NombreProceso.objects.all()
 
     selected_proceso_id = ''
     proceso_selected = None
@@ -2820,7 +3091,7 @@ def actas_imprimir(request):
     if not proceso_selected and procesos.exists():
         proceso_selected = procesos.first()
 
-    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia', 'documento_padron').all()
+    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia').all()
 
     if distrito_id:
         try:
@@ -2844,9 +3115,9 @@ def actas_imprimir(request):
 
     consolidated_list = []
     for cp in centros:
-        mesas_cp = MesaElectoral.objects.filter(centro_poblado=cp).select_related('acta').prefetch_related('acta__votos_partidos', 'acta__votos_partidos__partido')
+        mesas_cp = cp.mesas.all()
         if proceso_selected:
-            mesas_cp = mesas_cp.filter(proceso=proceso_selected)
+            mesas_cp = mesas_cp.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso_selected)
 
         v_validos = 0
         v_blancos = 0
@@ -2874,7 +3145,7 @@ def actas_imprimir(request):
 
         total_votos = v_validos + v_blancos + v_nulos + v_impugnados
 
-        if cp.documento_padron and cp.documento_padron.cantidad_electores > 0:
+        if cp.documento_padron and hasattr(cp.documento_padron, 'cantidad_electores') and cp.documento_padron.cantidad_electores > 0:
             electores_total = cp.documento_padron.cantidad_electores
         else:
             electores_total = m_electores
@@ -2955,18 +3226,27 @@ def acta_delete(request, pk):
 
 def sync_consolidado_centro_poblado(centro, proceso=None):
     if not proceso:
-        proceso = ProcesoElectoral.objects.filter(distritos=centro.distrito).first() or ProcesoElectoral.objects.first()
-    if not proceso:
+        proceso = NombreProceso.objects.first()
+
+    nombre_proceso_obj = proceso.nombre_proceso if hasattr(proceso, 'nombre_proceso') else (proceso if isinstance(proceso, NombreProceso) else NombreProceso.objects.first())
+    if not nombre_proceso_obj:
         return None
 
-    mesas_cp = MesaElectoral.objects.filter(centro_poblado=centro, proceso=proceso).select_related('acta').prefetch_related('acta__votos_partidos')
+    proc_cp, _ = ProcesoCentroPoblado.objects.get_or_create(
+        nombre_proceso=nombre_proceso_obj,
+        centro_poblado=centro,
+        defaults={'nombre': nombre_proceso_obj.nombre, 'fecha': nombre_proceso_obj.fecha}
+    )
+    proceso_electoral_obj, _ = ProcesoElectoral.objects.get_or_create(
+        proceso_centro_poblado=proc_cp
+    )
+
+    mesas_cp = centro.mesas.all().filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=nombre_proceso_obj)
 
     votos_por_partido = {}
     for m in mesas_cp:
-        acta_obj = getattr(m, 'acta', None)
-        if acta_obj:
-            for vp in acta_obj.votos_partidos.all():
-                votos_por_partido[vp.partido_id] = votos_por_partido.get(vp.partido_id, 0) + vp.votos
+        for vp in VotacionPartido.objects.filter(mesa=m):
+            votos_por_partido[vp.partidos_politicos_id] = votos_por_partido.get(vp.partidos_politicos_id, 0) + vp.cantidad
 
     ganador = None
     if votos_por_partido:
@@ -2977,17 +3257,26 @@ def sync_consolidado_centro_poblado(centro, proceso=None):
 
     if not ganador:
         partidos_cp = PartidoPolitico.objects.filter(
-            Q(proceso=proceso, centro_poblado=centro) |
-            Q(integrantes__proceso=proceso, integrantes__centro_poblado=centro)
+            Q(proceso=nombre_proceso_obj, centro_poblado=centro) |
+            Q(centro_poblado=centro)
         ).distinct()
         if partidos_cp.count() == 1:
             ganador = partidos_cp.first()
 
-    consolidado, created = ConsolidadoCentroPoblado.objects.get_or_create(
-        centro_poblado=centro,
-        proceso=proceso,
-        defaults={'lista_ganadora': ganador}
-    )
+    ConsolidadoCentroPoblado.objects.filter(centro_poblado=centro, proceso__isnull=True).delete()
+
+    duplicates = ConsolidadoCentroPoblado.objects.filter(centro_poblado=centro, proceso=proceso_electoral_obj)
+    if duplicates.count() > 1:
+        first_obj = duplicates.first()
+        duplicates.exclude(pk=first_obj.pk).delete()
+        consolidado = first_obj
+    else:
+        consolidado, created = ConsolidadoCentroPoblado.objects.get_or_create(
+            centro_poblado=centro,
+            proceso=proceso_electoral_obj,
+            defaults={'lista_ganadora': ganador}
+        )
+
     if consolidado.lista_ganadora != ganador:
         consolidado.lista_ganadora = ganador
         consolidado.save()
@@ -3001,36 +3290,45 @@ def consolidado_report(request):
     query = request.GET.get('q', '')
 
     # Sincronizar únicamente los centros poblados que fueron marcados manualmente como bloqueado=True
-    centros_bloqueados = CentroPoblado.objects.filter(bloqueado=True).select_related('distrito', 'distrito__provincia')
+    centros_bloqueados = CentroPoblado.objects.filter(procesos_centros__bloqueado=True).distinct().select_related('distrito', 'distrito__provincia')
     for cp in centros_bloqueados:
         sync_consolidado_centro_poblado(cp)
 
     # Filtrar ConsolidadoCentroPoblado EXCLUSIVAMENTE para centros poblados con bloqueado=True (check manual activo)
-    resultados = ConsolidadoCentroPoblado.objects.filter(
-        centro_poblado__bloqueado=True
+    raw_resultados = ConsolidadoCentroPoblado.objects.filter(
+        centro_poblado__procesos_centros__bloqueado=True
     ).select_related(
         'proceso', 'centro_poblado', 'centro_poblado__distrito', 'centro_poblado__distrito__provincia', 'lista_ganadora'
-    ).order_by('centro_poblado__distrito__nombre', 'centro_poblado__nombre')
+    ).order_by('centro_poblado__distrito__nombre', 'centro_poblado__nombre', '-lista_ganadora')
 
     if proceso_id:
         try:
-            resultados = resultados.filter(proceso_id=int(proceso_id))
+            raw_resultados = raw_resultados.filter(proceso_id=int(proceso_id))
         except ValueError:
             pass
 
     if distrito_id:
         try:
-            resultados = resultados.filter(centro_poblado__distrito_id=int(distrito_id))
+            raw_resultados = raw_resultados.filter(centro_poblado__distrito_id=int(distrito_id))
         except ValueError:
             pass
 
     if query:
-        resultados = resultados.filter(
+        raw_resultados = raw_resultados.filter(
             Q(centro_poblado__nombre__icontains=query) |
             Q(centro_poblado__ubigeo__icontains=query) |
             Q(centro_poblado__distrito__nombre__icontains=query) |
             Q(lista_ganadora__nombre__icontains=query)
         )
+
+    # Deduplicar por centro_poblado para que nunca aparezca 2 veces el mismo centro poblado
+    seen_cp = set()
+    resultados = []
+    for r in raw_resultados:
+        cp_id = r.centro_poblado_id
+        if cp_id not in seen_cp:
+            seen_cp.add(cp_id)
+            resultados.append(r)
 
     paginator = Paginator(resultados, 10)
     page_number = request.GET.get('page')
@@ -3050,7 +3348,7 @@ def consolidado_report(request):
             'count': page_obj.paginator.count,
         })
 
-    procesos = ProcesoElectoral.objects.all()
+    procesos = NombreProceso.objects.all()
     distritos_all = Distrito.objects.select_related('provincia').all()
 
     return render(request, 'dashboard/consolidado.html', {
@@ -3063,6 +3361,87 @@ def consolidado_report(request):
         'selected_distrito_id': int(distrito_id) if distrito_id else '',
     })
 
+def consolidado_report_print(request):
+    from datetime import datetime
+    proceso_id = request.GET.get('proceso_id', '')
+    distrito_id = request.GET.get('distrito_id', '')
+    query = request.GET.get('q', '')
+
+    centros_bloqueados = CentroPoblado.objects.filter(procesos_centros__bloqueado=True).distinct().select_related('distrito', 'distrito__provincia')
+    for cp in centros_bloqueados:
+        p_cp = cp.procesos_centros.filter(bloqueado=True).first()
+        proc_obj = p_cp.nombre_proceso if p_cp else None
+        sync_consolidado_centro_poblado(cp, proc_obj)
+
+    raw_resultados = ConsolidadoCentroPoblado.objects.filter(
+        centro_poblado__procesos_centros__bloqueado=True
+    ).select_related(
+        'proceso', 'centro_poblado', 'centro_poblado__distrito', 'centro_poblado__distrito__provincia', 'lista_ganadora'
+    ).order_by('centro_poblado__distrito__nombre', 'centro_poblado__nombre', '-lista_ganadora')
+
+    if proceso_id:
+        try:
+            raw_resultados = raw_resultados.filter(proceso_id=int(proceso_id))
+        except ValueError:
+            pass
+
+    if distrito_id:
+        try:
+            raw_resultados = raw_resultados.filter(centro_poblado__distrito_id=int(distrito_id))
+        except ValueError:
+            pass
+
+    if query:
+        raw_resultados = raw_resultados.filter(
+            Q(centro_poblado__nombre__icontains=query) |
+            Q(centro_poblado__ubigeo__icontains=query) |
+            Q(centro_poblado__distrito__nombre__icontains=query) |
+            Q(lista_ganadora__nombre__icontains=query)
+        )
+
+    seen_cp = set()
+    resultados = []
+    for r in raw_resultados:
+        cp_id = r.centro_poblado_id
+        if cp_id not in seen_cp:
+            seen_cp.add(cp_id)
+            cp = r.centro_poblado
+            proc_electoral = r.proceso
+
+            mesas_cp = cp.mesas.all()
+            if proc_electoral:
+                mesas_cp = mesas_cp.filter(votaciones__proceso_electoral=proc_electoral)
+
+            total_electores = sum(m.electores_habiles for m in mesas_cp)
+            if total_electores == 0 and cp.documento_padron and hasattr(cp.documento_padron, 'cantidad_electores') and cp.documento_padron.cantidad_electores > 0:
+                total_electores = cp.documento_padron.cantidad_electores
+
+            total_votos = 0
+            for m in mesas_cp:
+                v_val = VotacionPartido.objects.filter(mesa=m).aggregate(t=Sum('cantidad'))['t'] or 0
+                vot = m.votaciones.filter(proceso_electoral=proc_electoral).first() if proc_electoral else m.votaciones.first()
+                b = vot.voto_blanco if vot else 0
+                n = vot.voto_nulo if vot else 0
+                i = vot.voto_impugnado if vot else 0
+                total_votos += v_val + b + n + i
+
+            pct_part = round((total_votos / total_electores * 100), 2) if total_electores > 0 else 0.0
+
+            r.calc_total_electores = total_electores if total_electores > 0 else '---'
+            r.calc_total_votos = total_votos if total_votos > 0 else 0
+            r.calc_pct_participacion = f"{pct_part:.2f}"
+
+            resultados.append(r)
+
+    proceso_selected = NombreProceso.objects.filter(pk=int(proceso_id)).first() if proceso_id and str(proceso_id).isdigit() else None
+
+    return render(request, 'dashboard/consolidado_report_print.html', {
+        'resultados': resultados,
+        'total_count': len(resultados),
+        'proceso_selected': proceso_selected,
+        'fecha_impresion': datetime.now(),
+    })
+
 def consolidado_detail_report(request, pk):
     consolidado = resolve_consolidado(pk)
     if not consolidado:
@@ -3073,7 +3452,8 @@ def consolidado_detail_report(request, pk):
             pk=pk if str(pk).isdigit() else 0
         )
     centro = consolidado.centro_poblado
-    proceso = consolidado.proceso
+    proceso_electoral = consolidado.proceso
+    proceso = proceso_electoral.proceso_centro_poblado.nombre_proceso if (proceso_electoral and proceso_electoral.proceso_centro_poblado) else NombreProceso.objects.first()
 
     # Verificar si el check "Proceso Finalizado" (centro.bloqueado) está activado
     if not centro.bloqueado:
@@ -3085,12 +3465,12 @@ def consolidado_detail_report(request, pk):
             return redirect('proceso_distrito_centro_detail', proceso_pk=proceso.id, distrito_pk=centro.distrito.id, pk=centro.id)
         return redirect('consolidado_report')
 
-    mesas_qs = MesaElectoral.objects.filter(centro_poblado=centro, proceso=proceso).select_related('acta').prefetch_related('acta__votos_partidos', 'acta__votos_partidos__partido').order_by('numero_mesa')
+    mesas_qs = centro.mesas.all().filter(votaciones__proceso_electoral=proceso_electoral).order_by('num_mesa')
 
     partidos = list(PartidoPolitico.objects.filter(
         Q(proceso=proceso, centro_poblado=centro) |
-        Q(integrantes__proceso=proceso, integrantes__centro_poblado=centro) |
-        Q(votos_mesas__acta__mesa__centro_poblado=centro, votos_mesas__acta__mesa__proceso=proceso)
+        Q(centro_poblado=centro) |
+        Q(votaciones_partidos__mesa__votaciones__proceso_electoral=proceso_electoral)
     ).distinct().prefetch_related('integrantes').order_by('id'))
 
     total_validos = sum(m.acta.votos_validos for m in mesas_qs if hasattr(m, 'acta') and m.acta)
@@ -3098,22 +3478,26 @@ def consolidado_detail_report(request, pk):
     total_nulos = sum(m.acta.votos_nulos for m in mesas_qs if hasattr(m, 'acta') and m.acta)
     total_impugnados = sum(m.acta.votos_impugnados for m in mesas_qs if hasattr(m, 'acta') and m.acta)
     total_votos = total_validos + total_blancos + total_nulos + total_impugnados
+
+    pct_validos = f"{round((total_validos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    pct_blancos = f"{round((total_blancos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    pct_nulos = f"{round((total_nulos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    pct_impugnados = f"{round((total_impugnados / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
     total_electores = sum(m.electores_habiles for m in mesas_qs)
 
     if cp_padron := getattr(centro, 'documento_padron', None):
-        if cp_padron.cantidad_electores > 0:
+        if hasattr(cp_padron, 'cantidad_electores') and cp_padron.cantidad_electores > 0:
             total_electores = cp_padron.cantidad_electores
 
     partidos_resultados = []
     for p in partidos:
-        votos_p = VotoPartidoMesa.objects.filter(
-            acta__mesa__centro_poblado=centro,
-            acta__mesa__proceso=proceso,
-            partido=p
-        ).aggregate(total=Sum('votos'))['total'] or 0
+        votos_p = VotacionPartido.objects.filter(
+            mesa__votaciones__proceso_electoral=proceso_electoral,
+            partidos_politicos=p
+        ).aggregate(total=Sum('cantidad'))['total'] or 0
 
         porcentaje = (votos_p / total_votos * 100) if total_votos > 0 else 0
-        integrantes = list(p.integrantes.filter(proceso=proceso, centro_poblado=centro))
+        integrantes = list(p.integrantes.all())
 
         partidos_resultados.append({
             'partido': p,
@@ -3137,8 +3521,9 @@ def consolidado_detail_report(request, pk):
         votos_por_mesa = []
         for m in mesas_list:
             v_p = 0
-            if hasattr(m, 'acta') and m.acta:
-                v_p = VotoPartidoMesa.objects.filter(acta=m.acta, partido=p_obj).aggregate(t=Sum('votos'))['t'] or 0
+            vp_obj = VotacionPartido.objects.filter(mesa=m, partidos_politicos=p_obj).first()
+            if vp_obj:
+                v_p = vp_obj.cantidad
             votos_por_mesa.append(v_p)
 
         partidos_filas.append({
@@ -3148,11 +3533,20 @@ def consolidado_detail_report(request, pk):
             'porcentaje_str': p_res['porcentaje_str']
         })
 
+    validos_mesas = []
+    totales_mesas = []
+    for m in mesas_list:
+        v_val = VotacionPartido.objects.filter(mesa=m).aggregate(t=Sum('cantidad'))['t'] or 0
+        b = m.acta.votos_blancos if (hasattr(m, 'acta') and m.acta) else 0
+        n = m.acta.votos_nulos if (hasattr(m, 'acta') and m.acta) else 0
+        i = m.acta.votos_impugnados if (hasattr(m, 'acta') and m.acta) else 0
+        tot = v_val + b + n + i
+        validos_mesas.append(v_val)
+        totales_mesas.append(tot)
+
     blancos_mesas = [m.acta.votos_blancos if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
     nulos_mesas = [m.acta.votos_nulos if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
     impugnados_mesas = [m.acta.votos_impugnados if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
-    validos_mesas = [m.acta.votos_validos if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
-    totales_mesas = [m.acta.total_votos if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
 
     padron_doc = centro.documento_padron or centro.documentos_adicionales.filter(tipo='PADRON').first()
 
@@ -3180,6 +3574,124 @@ def consolidado_detail_report(request, pk):
         'pct_nulos': pct_nulos,
         'pct_impugnados': pct_impugnados,
         'pct_participacion': pct_participacion,
+    })
+
+def consolidado_detail_print(request, pk):
+    from datetime import datetime
+    consolidado = resolve_consolidado(pk)
+    if not consolidado:
+        consolidado = get_object_or_404(
+            ConsolidadoCentroPoblado.objects.select_related(
+                'proceso', 'centro_poblado', 'centro_poblado__distrito', 'centro_poblado__distrito__provincia', 'lista_ganadora'
+            ),
+            pk=pk if str(pk).isdigit() else 0
+        )
+    centro = consolidado.centro_poblado
+    proceso_electoral = consolidado.proceso
+    proceso = proceso_electoral.proceso_centro_poblado.nombre_proceso if (proceso_electoral and proceso_electoral.proceso_centro_poblado) else NombreProceso.objects.first()
+
+    mesas_qs = centro.mesas.all().filter(votaciones__proceso_electoral=proceso_electoral).order_by('num_mesa')
+
+    partidos = list(PartidoPolitico.objects.filter(
+        Q(proceso=proceso, centro_poblado=centro) |
+        Q(centro_poblado=centro) |
+        Q(votaciones_partidos__mesa__votaciones__proceso_electoral=proceso_electoral)
+    ).distinct().prefetch_related('integrantes').order_by('id'))
+
+    total_validos = sum(m.acta.votos_validos for m in mesas_qs if hasattr(m, 'acta') and m.acta)
+    total_blancos = sum(m.acta.votos_blancos for m in mesas_qs if hasattr(m, 'acta') and m.acta)
+    total_nulos = sum(m.acta.votos_nulos for m in mesas_qs if hasattr(m, 'acta') and m.acta)
+    total_impugnados = sum(m.acta.votos_impugnados for m in mesas_qs if hasattr(m, 'acta') and m.acta)
+    total_votos = total_validos + total_blancos + total_nulos + total_impugnados
+
+    pct_validos = f"{round((total_validos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    pct_blancos = f"{round((total_blancos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    pct_nulos = f"{round((total_nulos / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    pct_impugnados = f"{round((total_impugnados / total_votos * 100), 2):.2f}" if total_votos > 0 else "0.00"
+    total_electores = sum(m.electores_habiles for m in mesas_qs)
+
+    if cp_padron := getattr(centro, 'documento_padron', None):
+        if hasattr(cp_padron, 'cantidad_electores') and cp_padron.cantidad_electores > 0:
+            total_electores = cp_padron.cantidad_electores
+
+    partidos_resultados = []
+    for p in partidos:
+        votos_p = VotacionPartido.objects.filter(
+            mesa__votaciones__proceso_electoral=proceso_electoral,
+            partidos_politicos=p
+        ).aggregate(total=Sum('cantidad'))['total'] or 0
+
+        porcentaje = (votos_p / total_votos * 100) if total_votos > 0 else 0
+        integrantes = list(p.integrantes.all())
+
+        partidos_resultados.append({
+            'partido': p,
+            'votos': votos_p,
+            'porcentaje': round(porcentaje, 2),
+            'porcentaje_str': f"{round(porcentaje, 2):.2f}",
+            'integrantes': integrantes
+        })
+
+    pct_participacion = f"{round((total_votos / total_electores * 100), 2):.2f}" if total_electores > 0 else "0.00"
+
+    mesas_list = list(mesas_qs)
+    partidos_filas = []
+    for p_res in partidos_resultados:
+        p_obj = p_res['partido']
+        votos_por_mesa = []
+        for m in mesas_list:
+            v_p = 0
+            vp_obj = VotacionPartido.objects.filter(mesa=m, partidos_politicos=p_obj).first()
+            if vp_obj:
+                v_p = vp_obj.cantidad
+            votos_por_mesa.append(v_p)
+
+        partidos_filas.append({
+            'partido': p_obj,
+            'votos_mesas': votos_por_mesa,
+            'total_partido': p_res['votos'],
+            'porcentaje_str': p_res['porcentaje_str']
+        })
+
+    validos_mesas = []
+    totales_mesas = []
+    for m in mesas_list:
+        v_val = VotacionPartido.objects.filter(mesa=m).aggregate(t=Sum('cantidad'))['t'] or 0
+        b = m.acta.votos_blancos if (hasattr(m, 'acta') and m.acta) else 0
+        n = m.acta.votos_nulos if (hasattr(m, 'acta') and m.acta) else 0
+        i = m.acta.votos_impugnados if (hasattr(m, 'acta') and m.acta) else 0
+        tot = v_val + b + n + i
+        validos_mesas.append(v_val)
+        totales_mesas.append(tot)
+
+    blancos_mesas = [m.acta.votos_blancos if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
+    nulos_mesas = [m.acta.votos_nulos if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
+    impugnados_mesas = [m.acta.votos_impugnados if (hasattr(m, 'acta') and m.acta) else 0 for m in mesas_list]
+
+    return render(request, 'dashboard/consolidado_print.html', {
+        'consolidado': consolidado,
+        'centro': centro,
+        'proceso': proceso,
+        'mesas': mesas_list,
+        'partidos_resultados': partidos_resultados,
+        'partidos_filas': partidos_filas,
+        'blancos_mesas': blancos_mesas,
+        'nulos_mesas': nulos_mesas,
+        'impugnados_mesas': impugnados_mesas,
+        'validos_mesas': validos_mesas,
+        'totales_mesas': totales_mesas,
+        'total_validos': total_validos,
+        'total_blancos': total_blancos,
+        'total_nulos': total_nulos,
+        'total_impugnados': total_impugnados,
+        'total_votos': total_votos,
+        'total_electores': total_electores,
+        'pct_validos': pct_validos,
+        'pct_blancos': pct_blancos,
+        'pct_nulos': pct_nulos,
+        'pct_impugnados': pct_impugnados,
+        'pct_participacion': pct_participacion,
+        'fecha_impresion': datetime.now(),
     })
 
 def consolidado_update(request, pk):
@@ -3408,7 +3920,9 @@ def perfil_usuario(request):
     Vista dedicada de Configuración de Perfil para el usuario actualmente autenticado.
     Permite actualizar su nombre de usuario, correo electrónico, contraseña y ver sus permisos y auditoría personal.
     """
-    user = request.user if request.user.is_authenticated else User.objects.first()
+    if not request.user.is_authenticated:
+        return redirect('login')
+    user = request.user
     if request.method == 'POST' and user:
         username = request.POST.get('username', '').strip()
         email = request.POST.get('email', '').strip()

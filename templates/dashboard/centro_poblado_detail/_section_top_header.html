@@ -1,0 +1,116 @@
+<!-- ========================================== -->
+<!-- SECCIÓN: TOP HEADER & PADRÓN / ACTA GENERAL -->
+<!-- ========================================== -->
+<!-- Contenedor superior con la información territorial del CCPP y las tarjetas oficiales del Padrón y Acta General -->
+<div class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+    <!-- Información de ubicación y nombre del Centro Poblado -->
+    <div>
+        <span class="text-xs bg-blue-100 text-blue-800 font-semibold px-2.5 py-1 rounded-full uppercase tracking-wider">{{ centro.distrito.provincia.departamento }} — {{ centro.distrito.provincia.nombre }} — {{ centro.distrito.nombre }}</span>
+        <div class="flex items-center space-x-3 mt-2">
+            <h1 class="text-2xl font-extrabold text-gray-900">{{ centro.nombre }}</h1>
+            <!-- Botón de edición rápida en la cabecera (disponible cuando está registrado) -->
+            <button type="button" x-show="registered" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:text-blue-600 hover:bg-gray-100'" @click="if (!isBloqueado) { confirmEditWord = ''; motivoEdicion = ''; editModal = true; }" title="Editar datos del padrón electoral" class="text-gray-400 p-1.5 rounded-full transition-colors cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+            </button>
+        </div>
+        <p class="text-xs text-gray-500 mt-1">Ubigeo: <span class="font-medium text-gray-700 font-mono">{% if centro.ubigeo %}{{ centro.ubigeo }}{% else %}--{% endif %}</span></p>
+    </div>
+
+    <!-- Contenedores laterales de Padrón Electoral y Acta Electoral Completa General -->
+    <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+
+        <!-- Tarjeta 1: Padrón Electoral Oficial -->
+        <div class="bg-emerald-50/90 border border-emerald-200 rounded-xl p-3.5 flex flex-col justify-between space-y-2.5 shadow-2xs min-w-[240px]">
+            <div class="flex items-center justify-between">
+                <span class="font-black text-emerald-950 text-xs">Padrón Electoral</span>
+                <span class="px-2 py-0.5 bg-emerald-200 text-emerald-950 rounded-full font-black text-[9px] uppercase tracking-wider">OFICIAL</span>
+            </div>
+            <div class="text-[11px] text-emerald-900 space-y-1">
+                <p class="truncate font-semibold">
+                    📄 {% if centro.documento_padron %}{{ centro.documento_padron.nombre }}{% else %}Sin archivo adjunto{% endif %}
+                </p>
+                {% if padron_password %}
+                <div class="flex items-center justify-between bg-amber-50 border border-amber-300 rounded-lg px-2 py-1 text-[11px] text-amber-900 font-mono font-bold">
+                    <span class="truncate">🔑 Clave: <strong class="select-all">{{ padron_password }}</strong></span>
+                    <button type="button" @click="navigator.clipboard.writeText('{{ padron_password|escapejs }}'); alert('Contraseña copiada al portapapeles');" class="text-amber-800 hover:text-amber-950 p-1 rounded hover:bg-amber-100 transition-colors cursor-pointer shrink-0" title="Copiar contraseña">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                    </button>
+                </div>
+                {% endif %}
+                <p class="text-emerald-800">
+                    Hábiles: <strong class="font-extrabold text-emerald-950 font-mono" x-text="electoresHabiles"></strong> | Votaron: <strong class="font-extrabold text-emerald-950 font-mono" x-text="electoresVotaron"></strong>
+                </p>
+            </div>
+            <div class="flex items-center space-x-1.5 pt-1 border-t border-emerald-200">
+                {% if centro.documento_padron and centro.documento_padron.archivo %}
+                <button type="button" @click="openViewDoc('Padrón Electoral', '{{ centro.documento_padron.archivo.url|escapejs }}')" class="flex-1 py-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <span>PDF Padrón</span>
+                </button>
+                <div class="relative" x-data="{ open: false }">
+                    <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-emerald-300 hover:border-emerald-400 transition-colors shadow-2xs cursor-pointer" title="Opciones">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
+                    </button>
+                    <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                        <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; registerModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                            <span>✏️</span><span>Editar</span>
+                        </button>
+                        <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; confirmDeletePadronWord = ''; motivoEliminacion = ''; deletePadronModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                            <span>🗑️</span><span>Eliminar</span>
+                        </button>
+                    </div>
+                </div>
+                {% else %}
+                <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'" @click="if (!isBloqueado) registerModal = true" class="flex-1 py-1.5 px-2.5 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                    <span>+ Subir Padrón</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Tarjeta 2: Acta Electoral Completa / General -->
+        <div class="bg-blue-50/90 border border-blue-200 rounded-xl p-3.5 flex flex-col justify-between space-y-2.5 shadow-2xs min-w-[240px]">
+            <div class="flex items-center justify-between">
+                <span class="font-black text-blue-950 text-xs">Acta Electoral Completa</span>
+                <span class="px-2 py-0.5 bg-blue-200 text-blue-950 rounded-full font-black text-[9px] uppercase tracking-wider">GENERAL CCPP</span>
+            </div>
+            <div class="text-[11px] text-blue-900 space-y-0.5">
+                {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                <p class="truncate font-semibold text-blue-950">
+                    📑 {{ centro.documento_acta_completa.nombre }}
+                </p>
+                <p class="text-blue-800 font-medium">Acta consolidada general del CCPP.</p>
+                {% else %}
+                <p class="text-blue-800 font-medium italic">Sin Acta Electoral General registrada.</p>
+                <p class="text-[10px] text-blue-600">Adjunte el PDF escaneado completo.</p>
+                {% endif %}
+            </div>
+            <div class="flex items-center space-x-1.5 pt-1 border-t border-blue-200">
+                {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                <button type="button" @click="openViewDoc('Acta Electoral Completa', '{{ centro.documento_acta_completa.archivo.url|escapejs }}')" class="flex-1 py-1.5 px-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <span>Ver Acta General</span>
+                </button>
+                <div class="relative" x-data="{ open: false }">
+                    <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-blue-300 hover:border-blue-400 transition-colors shadow-2xs cursor-pointer" title="Opciones">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
+                    </button>
+                    <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                        <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; actaCompletaModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                            <span>✏️</span><span>Editar</span>
+                        </button>
+                        <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; confirmDeleteActaWord = ''; motivoEliminacion = ''; deleteActaCompletaModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                            <span>🗑️</span><span>Eliminar</span>
+                        </button>
+                    </div>
+                </div>
+                {% else %}
+                <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'" @click="if (!isBloqueado) actaCompletaModal = true" class="flex-1 py-1.5 px-2.5 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
+                    <span>+ Subir Acta General</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+    </div>
+</div>

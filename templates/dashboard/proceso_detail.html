@@ -89,14 +89,14 @@
                 <h3 class="text-base font-bold text-gray-900">Habilitar Distritos Participantes</h3>
                 <button type="button" @click="assignModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
             </div>
-            <form method="post" action="{% url 'proceso_distritos_assign' proceso.id %}" class="space-y-4 text-xs">
+            <form method="post" action="{% url 'proceso_distritos_assign' proceso.slug_nombre %}" class="space-y-4 text-xs">
                 {% csrf_token %}
                 <p class="text-gray-600">Seleccione los distritos de la provincia de <strong class="text-gray-900">{{ proceso.municipalidad_provincial.nombre }}</strong> que participarán en este proceso electoral:</p>
 
                 <div class="space-y-2 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50/50">
                     {% for d in distritos_disponibles %}
                     <label class="flex items-center space-x-2.5 p-1.5 hover:bg-white rounded cursor-pointer transition-colors">
-                        <input type="checkbox" name="distritos_ids" value="{{ d.id }}" {% if d in distritos %}checked{% endif %} class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
+                        <input type="checkbox" name="distritos_ids" value="{{ d.id }}" {% if d.id in distritos_participantes_ids %}checked{% endif %} class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
                         <span class="font-bold text-gray-800 text-xs">{{ d.nombre }}</span>
                         <span class="text-[10px] text-gray-400">({{ d.centros_poblados.count }} C.P.)</span>
                     </label>

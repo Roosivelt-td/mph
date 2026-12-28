@@ -1,0 +1,246 @@
+    <!-- MODAL 1: Registrar Padrón de Electores -->
+    <div x-show="registerModal" @click="registerModal = false" @keydown.escape.window="registerModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar / Actualizar Padrón de Electores</h3>
+                <button type="button" @click="registerModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="$store.editSecurity.startSession(); registered = true;" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_padron" value="1">
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Cantidad de electores hábiles</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresHabiles" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Suma automática de electores hábiles de todas las mesas del centro poblado.</p>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Electores que votaron</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresVotaron" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Total de votos registrados en las actas electorales.</p>
+                </div>
+
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <label class="font-semibold text-gray-700">Archivo PDF del Padrón *</label>
+                        {% if centro.documento_padron and centro.documento_padron.archivo %}
+                        <a href="{{ centro.documento_padron.archivo.url }}" target="_blank" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shrink-0 shadow-2xs transition-colors">
+                            <span>👁️</span>
+                            <span>Ver PDF anterior</span>
+                        </a>
+                        {% endif %}
+                    </div>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-3 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20 shadow-2xs">
+                        <input type="file" name="pdf_file" accept=".pdf" {% if not centro.documento_padron %}required{% endif %} class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="pdfFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex flex-col items-center justify-center space-y-1">
+                            <template x-if="!pdfFileName">
+                                <div class="flex items-center space-x-2">
+                                    <span class="text-lg">📄</span>
+                                    <span class="text-xs text-gray-700 font-medium">{% if centro.documento_padron and centro.documento_padron.archivo %}Haga clic para actualizar el PDF del Padrón{% else %}Haga clic aquí para seleccionar el PDF del Padrón{% endif %}</span>
+                                </div>
+                            </template>
+                            <template x-if="pdfFileName">
+                                <div class="flex items-center space-x-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-md text-emerald-800">
+                                    <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <span class="text-xs font-bold truncate max-w-[260px]" x-text="pdfFileName"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Contraseña del documento PDF</label>
+                    <input type="text" name="pdf_password" x-model="pdfPassword" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono">
+                </div>
+
+                {% if centro.documento_padron and centro.documento_padron.archivo %}
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="registerModal = false" class="px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium">Cancelar</button>
+                    <button type="submit"
+                            {% if centro.documento_padron and centro.documento_padron.archivo %}
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            {% endif %}
+                            class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm transition-all cursor-pointer">Agregar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Editar Padrón Electoral -->
+    <div x-show="editModal" @click="editModal = false" @keydown.escape.window="editModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Padrón de Electores</h3>
+                <button type="button" @click="editModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_padron" value="1">
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Cantidad de electores hábiles</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresHabiles" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Suma automática de electores hábiles de todas las mesas del centro poblado.</p>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-semibold text-gray-700">Electores que votaron</label>
+                        <span class="text-[10px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">Automático</span>
+                    </div>
+                    <input type="number" x-model="electoresVotaron" readonly class="w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-bold cursor-not-allowed focus:outline-none">
+                    <p class="text-[10px] text-gray-400 mt-1">Total de votos registrados en las actas electorales.</p>
+                </div>
+
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <label class="font-semibold text-gray-700">Actualizar PDF del Padrón</label>
+                        {% if centro.documento_padron and centro.documento_padron.archivo %}
+                        <a href="{{ centro.documento_padron.archivo.url }}" target="_blank" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shrink-0 shadow-2xs transition-colors">
+                            <span>👁️</span>
+                            <span>Ver PDF anterior</span>
+                        </a>
+                        {% endif %}
+                    </div>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-3 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20 shadow-2xs">
+                        <input type="file" name="pdf_file" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="pdfFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex flex-col items-center justify-center space-y-1">
+                            <template x-if="!pdfFileName">
+                                <div class="flex items-center space-x-2">
+                                    <span class="text-lg">📄</span>
+                                    <span class="text-xs text-gray-700 font-medium">Haga clic aquí para actualizar el PDF del Padrón</span>
+                                </div>
+                            </template>
+                            <template x-if="pdfFileName">
+                                <div class="flex items-center space-x-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-md text-emerald-800">
+                                    <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <span class="text-xs font-bold truncate max-w-[260px]" x-text="pdfFileName"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Contraseña del PDF</label>
+                    <input type="text" name="pdf_password" x-model="pdfPassword" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono">
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editModal = false" class="px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm transition-all cursor-pointer">
+                        Actualizar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Eliminar Padrón Electoral -->
+    <div x-show="deletePadronModal" @click="deletePadronModal = false" @keydown.escape.window="deletePadronModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Eliminar Padrón Electoral</h3>
+                <button type="button" @click="deletePadronModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de eliminar el Padrón Electoral de este centro poblado?</p>
+
+            {% if centro.documento_padron and centro.documento_padron.archivo %}
+            <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-950 text-xs">
+                <span class="font-bold truncate">📄 Archivo a eliminar: {{ centro.documento_padron.nombre }}</span>
+                <a href="{{ centro.documento_padron.archivo.url }}" target="_blank" class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-bold shrink-0 shadow-2xs transition-colors">Ver PDF a eliminar</a>
+            </div>
+            {% endif %}
+            <form method="post" action="" class="space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_padron" value="delete">
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar *
+                        </label>
+                        <input type="text" x-model="confirmDeletePadronWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón..."></textarea>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deletePadronModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeletePadronWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeletePadronWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, eliminar padrón
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>

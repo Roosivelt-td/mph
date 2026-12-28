@@ -1,0 +1,126 @@
+    <!-- MODAL 10: Subir / Actualizar Acta Electoral Completa -->
+    <div x-show="actaCompletaModal" @click="actaCompletaModal = false" @keydown.escape.window="actaCompletaModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Acta Electoral Completa (CCPP)</h3>
+                <button type="button" @click="actaCompletaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_acta_completa" value="1">
+                <input type="hidden" name="acta_completa_pdf_base64" :value="actaCompletaPdfBase64">
+                <input type="hidden" name="acta_completa_pdf_filename" :value="actaCompletaPdfFilename">
+
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <label class="font-semibold text-gray-700 uppercase">{% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}Actualizar PDF del Acta General{% else %}Archivo PDF del Acta General *{% endif %}</label>
+                        {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                        <a href="{{ centro.documento_acta_completa.archivo.url }}" target="_blank" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shrink-0 shadow-2xs transition-colors">
+                            <span>👁️</span>
+                            <span>Ver PDF anterior</span>
+                        </a>
+                        {% endif %}
+                    </div>
+
+                    <template x-if="actaCompletaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900 mb-2">
+                            <div class="min-w-0">
+                                <p class="font-bold text-[11px] truncate" x-text="'📄 ' + actaCompletaPdfName"></p>
+                                <p class="text-[10px] text-emerald-700">Listo para adjuntar.</p>
+                            </div>
+                            <button type="button" @click="clearSelectedPdf('acta_completa')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded font-bold text-[11px] shrink-0" title="Quitar archivo seleccionado">&times;</button>
+                        </div>
+                    </template>
+
+                    <input type="file"
+                           x-ref="actaCompletaFileInput"
+                           name="acta_completa_pdf"
+                           accept=".pdf,image/*"
+                           @change="actaCompletaPdfName = $event.target.files[0] ? $event.target.files[0].name : ''; actaCompletaPdfFilename = actaCompletaPdfName; actaCompletaPdfBase64 = ''"
+                           class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400 mt-1">Adjunte el archivo PDF escaneado completo del acta general.</p>
+                </div>
+
+                {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="actaCompletaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            {% endif %}
+                            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm text-xs transition-all cursor-pointer">Guardar Acta General</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Eliminar Acta General Completa -->
+    <div x-show="deleteActaCompletaModal" @click="deleteActaCompletaModal = false" @keydown.escape.window="deleteActaCompletaModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Eliminar Acta Electoral General</h3>
+                <button type="button" @click="deleteActaCompletaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de eliminar el Acta Electoral General Completa de este centro poblado?</p>
+
+            {% if centro.documento_acta_completa and centro.documento_acta_completa.archivo %}
+            <div class="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-blue-950 text-xs">
+                <span class="font-bold truncate">📑 Archivo a eliminar: {{ centro.documento_acta_completa.nombre }}</span>
+                <a href="{{ centro.documento_acta_completa.archivo.url }}" target="_blank" class="px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded font-bold shrink-0 shadow-2xs transition-colors">Ver PDF a eliminar</a>
+            </div>
+            {% endif %}
+            <form method="post" action="" class="space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_acta_completa" value="delete">
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar *
+                        </label>
+                        <input type="text" x-model="confirmDeleteActaWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón..."></textarea>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deleteActaCompletaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteActaWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteActaWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, eliminar acta general
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>

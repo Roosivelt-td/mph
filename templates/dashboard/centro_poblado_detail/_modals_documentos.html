@@ -1,0 +1,174 @@
+    <!-- MODAL: Registrar Documento / Archivo (Excel, Word, PDF, etc.) -->
+    <div x-show="docModal" @click="docModal = false" @keydown.escape.window="docModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Documento o Archivo</h3>
+                <button type="button" @click="docModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_registrar_documento" value="1">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Tipo de Documento *</label>
+                    <select name="tipo_documento" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs bg-white">
+                        <option value="OTRO">Otro Documento / Archivo</option>
+                        <option value="PADRON">Padrón Electoral</option>
+                        <option value="ACTA_COMPLETA">Acta Electoral Completa</option>
+                        <option value="EXPEDIENTE">Expediente de Lista</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Nombre / Título del Archivo *</label>
+                    <input type="text" name="nombre_documento" placeholder="Ej. Oficio de resultados, Padrón CCPP, etc." required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Descripción u Observaciones</label>
+                    <textarea name="descripcion" rows="2" placeholder="Detalles o descripción del documento..." class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs"></textarea>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Archivo (PDF, Excel, Word, Imagen, etc.) *</label>
+                    <input type="file" name="archivo_pdf" required class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400 mt-1">Se guardará automáticamente en la estructura de almacenamiento oficial (Cloudflare R2).</p>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="docModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">Guardar Documento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Editar Documento / Archivo -->
+    <div x-show="editDocModal" @click="editDocModal = false" @keydown.escape.window="editDocModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Documento o Archivo</h3>
+                <button type="button" @click="editDocModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <form method="post" action="" enctype="multipart/form-data" @submit="$store.editSecurity.startSession()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_editar_documento" value="1">
+                <input type="hidden" name="documento_id" x-model="selectedDoc.id">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Tipo de Documento *</label>
+                    <select name="tipo_documento" x-model="selectedDoc.tipo" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs bg-white">
+                        <option value="OTRO">Otro Documento / Archivo</option>
+                        <option value="PADRON">Padrón Electoral</option>
+                        <option value="ACTA_COMPLETA">Acta Electoral Completa</option>
+                        <option value="EXPEDIENTE">Expediente de Lista</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Nombre / Título del Archivo *</label>
+                    <input type="text" name="nombre_documento" x-model="selectedDoc.nombre" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Descripción u Observaciones</label>
+                    <textarea name="descripcion" x-model="selectedDoc.descripcion" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium text-xs"></textarea>
+                </div>
+
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <label class="font-semibold text-gray-700">Actualizar PDF / Archivo (Opcional)</label>
+                        <template x-if="selectedDoc.url && selectedDoc.is_viewable">
+                            <a :href="selectedDoc.url" target="_blank" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shrink-0 shadow-2xs transition-colors">
+                                <span>👁️</span>
+                                <span x-text="selectedDoc.is_pdf ? 'Ver PDF anterior' : 'Ver archivo anterior'"></span>
+                            </a>
+                        </template>
+                    </div>
+                    <input type="file" name="archivo_pdf" class="w-full text-xs text-gray-600 border border-gray-300 rounded-lg p-2 bg-gray-50 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                    <p class="text-[10px] text-gray-400 mt-1">Si selecciona un archivo nuevo, reemplazará al anterior.</p>
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editDocModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || isBloqueado"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-xs text-xs">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Eliminar Documento / Archivo -->
+    <div x-show="deleteDocModal" @click="deleteDocModal = false" @keydown.escape.window="deleteDocModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Eliminar Documento o Archivo</h3>
+                <button type="button" @click="deleteDocModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de eliminar el documento <strong class="font-bold text-gray-900" x-text="selectedDoc.nombre"></strong>?</p>
+            <form method="post" action="" class="space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="action_eliminar_documento" value="1">
+                <input type="hidden" name="documento_id" x-model="selectedDoc.id">
+
+                <template x-if="selectedDoc.url && selectedDoc.is_viewable">
+                    <div class="flex items-center justify-between gap-2 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-sky-950 text-xs">
+                        <span class="font-bold truncate" x-text="'📄 Archivo a eliminar: ' + selectedDoc.nombre"></span>
+                        <a :href="selectedDoc.url" target="_blank" class="px-2.5 py-1 bg-sky-700 hover:bg-sky-800 text-white rounded font-bold shrink-0 shadow-2xs transition-colors" x-text="selectedDoc.is_pdf ? 'Ver PDF a eliminar' : 'Ver archivo a eliminar'"></a>
+                    </div>
+                </template>
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deleteDocModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, eliminar documento
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>

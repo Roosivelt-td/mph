@@ -1,0 +1,500 @@
+    <!-- MODAL 3: Registrar Nuevo Partido Político -->
+    <div x-show="addPartidoModal" @click="addPartidoModal = false" @keydown.escape.window="addPartidoModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto relative" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Partido Político</h3>
+                <button type="button" @click="addPartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            {% if not proceso %}
+            <div class="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1">
+                <p class="font-bold flex items-center">
+                    <svg class="w-4 h-4 mr-1 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    Proceso Electoral Requerido
+                </p>
+                <p>No se puede registrar un partido político porque no existe un proceso electoral registrado para este centro poblado. Registre primero el proceso electoral.</p>
+            </div>
+            <div class="pt-3 border-t flex justify-end">
+                <button type="button" @click="addPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cerrar</button>
+            </div>
+            {% else %}
+            <form method="post" action="{% url 'partidos_list' %}" enctype="multipart/form-data"
+                  @submit.prevent="submitPartidoForm($event)" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+                <input type="hidden" name="proceso_id" value="{{ proceso.id }}">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <input type="hidden" name="integrantes_json" :value="JSON.stringify(integrantesList)">
+
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 space-y-0.5">
+                    <p class="font-bold uppercase tracking-wider text-[10px] text-blue-600">Proceso Electoral Activo</p>
+                    <p class="font-semibold text-gray-900">{{ proceso.nombre }}</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Nombre del partido *</label>
+                        <input type="text" name="nombre" placeholder="Ej. Movimiento Regional Wari" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Siglas / Abreviatura</label>
+                        <input type="text" name="siglas" placeholder="Ej. MRW" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono uppercase text-xs">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Logo / Símbolo (Imagen)</label>
+                    <div class="flex items-center space-x-4 bg-slate-50 border border-gray-200 rounded-xl p-3">
+                        <div class="w-16 h-16 min-w-[64px] min-h-[64px] rounded-lg bg-white border border-gray-200 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
+                            <template x-if="logoPreview">
+                                <img :src="logoPreview" class="w-full h-full object-cover">
+                            </template>
+                            <template x-if="!logoPreview">
+                                <span class="text-gray-400 text-[10px] font-bold text-center px-1">SIN LOGO</span>
+                            </template>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <label class="relative inline-block cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 rounded-lg shadow-xs transition-colors">
+                                <span x-text="logoPreview ? 'Cambiar archivo' : '+ Seleccionar archivo'"></span>
+                                <input type="file" name="logo" accept="image/*" @change="let file = $event.target.files[0]; logoPreview = file ? URL.createObjectURL(file) : ''" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                            </label>
+                            <p class="text-[10px] text-gray-500 mt-1 truncate">Sube una imagen representativa del partido.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- INTEGRANTES DE LA LISTA -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">INTEGRANTES DE LA LISTA / CANDIDATOS</p>
+                        <button type="button" @click="openAddCandidateNew()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold flex items-center space-x-1 shadow-sm transition-colors shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Agregar integrante</span>
+                        </button>
+                    </div>
+
+                    <!-- Listed Candidates Table -->
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-gray-50/50 min-h-[60px]">
+                        <template x-if="integrantesList.length === 0">
+                            <div class="p-4 text-center">
+                                <p class="text-xs text-gray-400">No hay integrantes agregados a la lista.</p>
+                                <p class="text-[11px] text-emerald-600 font-semibold mt-1">Haga clic en "+ Agregar integrante" para abrir el formulario e ingresar candidatos.</p>
+                            </div>
+                        </template>
+                        <template x-if="integrantesList.length > 0">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                    <tr>
+                                        <th class="px-3 py-1.5">Cargo</th>
+                                        <th class="px-3 py-1.5">Apellidos y Nombres</th>
+                                        <th class="px-3 py-1.5">DNI</th>
+                                        <th class="px-3 py-1.5 text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 bg-white">
+                                    <template x-for="(item, index) in integrantesList" :key="index">
+                                        <tr>
+                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo"></td>
+                                            <td class="px-3 py-1.5 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
+                                            <td class="px-3 py-1.5 font-mono text-gray-600" x-text="item.dni || '--'"></td>
+                                            <td class="px-3 py-1.5 text-right space-x-2">
+                                                <button type="button" @click="openEditCandidateNew(index)" class="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded font-semibold text-[11px]" title="Editar integrante">
+                                                    ✏️ Editar
+                                                </button>
+                                                <button type="button" @click="removeCandidateNew(index)" class="px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 rounded font-semibold text-[11px]" title="Quitar integrante">
+                                                    &times; Quitar
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- EXPEDIENTE DE DOCUMENTOS DE LA LISTA -->
+                <div class="border-t pt-3 space-y-1.5">
+                    <label class="block font-semibold text-gray-700 uppercase">Expediente de Sustento de la Lista (Un solo PDF para todos)</label>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-3 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20">
+                        <input type="file" name="expediente_pdf" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="expedienteFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex items-center justify-center space-x-2">
+                            <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <span class="text-xs text-gray-600 font-medium truncate" x-text="expedienteFileName || 'Adjuntar archivo PDF del expediente de sustento unificado'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="addPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm text-xs">Guardar Partido e Integrantes</button>
+                </div>
+            </form>
+            {% endif %}
+
+            <!-- SUB-MODAL DENTRO DE REGISTRAR PARTIDO (INLINE OVERLAY) -->
+            <div x-show="newSubModal" x-cloak class="absolute inset-0 z-50 bg-gray-900/80 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
+                <div class="bg-white rounded-xl w-full p-5 shadow-2xl space-y-4 border border-gray-200" @click.stop>
+                    <div class="flex justify-between items-center border-b pb-2">
+                        <h4 class="text-sm font-bold text-gray-900" x-text="editingCandidateIndex >= 0 ? 'Editar Integrante' : 'Agregar Integrante a la Lista'"></h4>
+                        <button type="button" @click="newSubModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+                    </div>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Cargo *</label>
+                            <select x-model="candidateForm.cargo" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-xs font-medium">
+                                <option value="Candidato a Alcalde">Candidato a Alcalde</option>
+                                <option value="Primer Regidor">Primer Regidor</option>
+                                <option value="Segundo Regidor">Segundo Regidor</option>
+                                <option value="Tercer Regidor">Tercer Regidor</option>
+                                <option value="Cuarto Regidor">Cuarto Regidor</option>
+                                <option value="Regidor">Regidor</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Paterno *</label>
+                                <input type="text" x-model="candidateForm.apellido_paterno" @input="candidateForm.apellido_paterno = candidateForm.apellido_paterno.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" placeholder="Ej. Pérez" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Materno</label>
+                                <input type="text" x-model="candidateForm.apellido_materno" @input="candidateForm.apellido_materno = candidateForm.apellido_materno.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" placeholder="Ej. Flores" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Nombres *</label>
+                                <input type="text" x-model="candidateForm.nombres" @input="candidateForm.nombres = candidateForm.nombres.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" placeholder="Ej. Juan Carlos" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">DNI (Opcional)</label>
+                                <input type="text" x-model="candidateForm.dni" @input="candidateForm.dni = candidateForm.dni.replace(/\D/g, '').slice(0, 8)" placeholder="Ej. 74839201" maxlength="8" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono text-xs">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t flex justify-end space-x-2">
+                            <button type="button" @click="newSubModal = false" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                            <button type="button" @click="saveCandidateNew()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">
+                                <span x-text="editingCandidateIndex >= 0 ? 'Guardar Cambios' : '+ Agregar a la Lista'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: Editar Partido Político -->
+    <div x-show="editPartidoModal" @click="editPartidoModal = false" @keydown.escape.window="editPartidoModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto relative" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Partido Político</h3>
+                <button type="button" @click="editPartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <form method="post" :action="'/partidos/' + selectedPartido.id + '/editar/'" enctype="multipart/form-data" @submit.prevent="submitEditPartidoForm($event)" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+                <input type="hidden" name="integrantes_json" :value="JSON.stringify(editIntegrantesList)">
+
+                <template x-if="selectedPartido.expediente_pdf">
+                    <div class="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-blue-950 text-xs">
+                        <span class="font-bold truncate">📑 Expediente actual registrado</span>
+                        <a :href="selectedPartido.expediente_pdf" target="_blank" class="px-3 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded font-bold shrink-0 shadow-2xs transition-colors">Ver PDF anterior</a>
+                    </div>
+                </template>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Nombre del partido *</label>
+                        <input type="text" name="nombre" x-model="selectedPartido.nombre" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-700 uppercase mb-1">Siglas / Abreviatura</label>
+                        <input type="text" name="siglas" x-model="selectedPartido.siglas" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono uppercase text-xs">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Logo / Símbolo (Imagen)</label>
+                    <div class="flex items-center space-x-4 bg-slate-50 border border-gray-200 rounded-xl p-3">
+                        <div class="w-16 h-16 min-w-[64px] min-h-[64px] rounded-lg bg-white border border-gray-200 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
+                            <template x-if="editLogoPreview">
+                                <img :src="editLogoPreview" class="w-full h-full object-cover">
+                            </template>
+                            <template x-if="!editLogoPreview && selectedPartido.logo">
+                                <img :src="selectedPartido.logo" class="w-full h-full object-cover">
+                            </template>
+                            <template x-if="!editLogoPreview && !selectedPartido.logo">
+                                <span class="text-gray-400 text-[10px] font-bold text-center px-1">SIN LOGO</span>
+                            </template>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <label class="relative inline-block cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 rounded-lg shadow-xs transition-colors">
+                                <span x-text="(editLogoPreview || selectedPartido.logo) ? 'Cambiar archivo' : '+ Seleccionar archivo'"></span>
+                                <input type="file" name="logo" accept="image/*" @change="let file = $event.target.files[0]; editLogoPreview = file ? URL.createObjectURL(file) : ''" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                            </label>
+                            <p class="text-[10px] text-gray-500 mt-1 truncate">Actualiza el logo actual del partido (opcional).</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- INTEGRANTES DE LA LISTA EN EDICIÓN -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">INTEGRANTES DE LA LISTA / CANDIDATOS</p>
+                        <button type="button" @click="openAddCandidateEdit()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold flex items-center space-x-1 shadow-sm transition-colors shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>+ Agregar integrante</span>
+                        </button>
+                    </div>
+
+                    <!-- Listed Candidates Table -->
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-gray-50/50 min-h-[60px]">
+                        <template x-if="editIntegrantesList.length === 0">
+                            <div class="p-4 text-center">
+                                <p class="text-xs text-gray-400">No hay integrantes en esta lista.</p>
+                                <p class="text-[11px] text-emerald-600 font-semibold mt-1">Haga clic en "+ Agregar integrante" para agregar candidatos.</p>
+                            </div>
+                        </template>
+                        <template x-if="editIntegrantesList.length > 0">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                    <tr>
+                                        <th class="px-3 py-1.5">Cargo</th>
+                                        <th class="px-3 py-1.5">Apellidos y Nombres</th>
+                                        <th class="px-3 py-1.5">DNI</th>
+                                        <th class="px-3 py-1.5 text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 bg-white">
+                                    <template x-for="(item, index) in editIntegrantesList" :key="index">
+                                        <tr>
+                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo"></td>
+                                            <td class="px-3 py-1.5 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
+                                            <td class="px-3 py-1.5 font-mono text-gray-600" x-text="item.dni || '--'"></td>
+                                            <td class="px-3 py-1.5 text-right space-x-2">
+                                                <button type="button" @click="openEditCandidateEdit(index)" class="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded font-semibold text-[11px]" title="Editar integrante">
+                                                    ✏️ Editar
+                                                </button>
+                                                <button type="button" @click="removeCandidateEdit(index)" class="px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 rounded font-semibold text-[11px]" title="Quitar integrante">
+                                                    &times; Quitar
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- EXPEDIENTE DE DOCUMENTOS DE LA LISTA -->
+                <div class="border-t pt-3 space-y-1.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-semibold text-gray-700 uppercase">Actualizar PDF del Expediente</label>
+                        <template x-if="selectedPartido.expediente_pdf">
+                            <a :href="selectedPartido.expediente_pdf" target="_blank" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shrink-0 shadow-2xs transition-colors">
+                                <span>👁️</span>
+                                <span>Ver PDF anterior</span>
+                            </a>
+                        </template>
+                    </div>
+                    <div class="relative border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-3 text-center cursor-pointer transition-all bg-gray-50/50 hover:bg-blue-50/20">
+                        <input type="file" name="expediente_pdf" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" @change="editExpedienteFileName = $event.target.files[0] ? $event.target.files[0].name : ''">
+                        <div class="flex items-center justify-center space-x-2">
+                            <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <span class="text-xs text-gray-600 font-medium truncate" x-text="editExpedienteFileName || 'Seleccionar nuevo expediente PDF (Opcional)'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim()"
+                            :class="((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Actualizar Partido
+                    </button>
+                </div>
+            </form>
+
+            <!-- SUB-MODAL DENTRO DE EDITAR PARTIDO (INLINE OVERLAY) -->
+            <div x-show="editSubModal" x-cloak class="absolute inset-0 z-50 bg-gray-900/80 backdrop-blur-xs flex items-center justify-center p-4 rounded-xl">
+                <div class="bg-white rounded-xl w-full p-5 shadow-2xl space-y-4 border border-gray-200" @click.stop>
+                    <div class="flex justify-between items-center border-b pb-2">
+                        <h4 class="text-sm font-bold text-gray-900" x-text="editingCandidateIndex >= 0 ? 'Editar Integrante' : 'Agregar Integrante a la Lista'"></h4>
+                        <button type="button" @click="editSubModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+                    </div>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Cargo *</label>
+                            <select x-model="candidateForm.cargo" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-xs font-medium">
+                                <option value="Candidato a Alcalde">Candidato a Alcalde</option>
+                                <option value="Primer Regidor">Primer Regidor</option>
+                                <option value="Segundo Regidor">Segundo Regidor</option>
+                                <option value="Tercer Regidor">Tercer Regidor</option>
+                                <option value="Cuarto Regidor">Cuarto Regidor</option>
+                                <option value="Regidor">Regidor</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Paterno *</label>
+                                <input type="text" x-model="candidateForm.apellido_paterno" @input="candidateForm.apellido_paterno = candidateForm.apellido_paterno.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" placeholder="Ej. Pérez" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Apellido Materno</label>
+                                <input type="text" x-model="candidateForm.apellido_materno" @input="candidateForm.apellido_materno = candidateForm.apellido_materno.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" placeholder="Ej. Flores" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">Nombres *</label>
+                                <input type="text" x-model="candidateForm.nombres" @input="candidateForm.nombres = candidateForm.nombres.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" placeholder="Ej. Juan Carlos" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-gray-700 mb-1">DNI (Opcional)</label>
+                                <input type="text" x-model="candidateForm.dni" @input="candidateForm.dni = candidateForm.dni.replace(/\D/g, '').slice(0, 8)" placeholder="Ej. 74839201" maxlength="8" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono text-xs">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t flex justify-end space-x-2">
+                            <button type="button" @click="editSubModal = false" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                            <button type="button" @click="saveCandidateEdit()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs text-xs">
+                                <span x-text="editingCandidateIndex >= 0 ? 'Guardar Cambios' : '+ Agregar a la Lista'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: Eliminar Partido Político -->
+    <div x-show="deletePartidoModal" @click="deletePartidoModal = false" @keydown.escape.window="deletePartidoModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Retirar Partido Político</h3>
+                <button type="button" @click="deletePartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de retirar el partido político <strong class="font-bold text-gray-900" x-text="selectedPartido.nombre"></strong> y sus candidatos de este centro poblado?</p>
+            <form method="post" :action="'/partidos/' + selectedPartido.id + '/eliminar/'" class="space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+
+                <template x-if="selectedPartido.expediente_pdf">
+                    <div class="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-blue-950 text-xs">
+                        <span class="font-bold truncate">📑 Expediente a retirar</span>
+                        <a :href="selectedPartido.expediente_pdf" target="_blank" class="px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded font-bold shrink-0 shadow-2xs transition-colors">Ver PDF a eliminar</a>
+                    </div>
+                </template>
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deletePartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, retirar partido
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL VISTA / DETALLE DEL PARTIDO -->
+    <div x-show="viewPartidoModal" @click="viewPartidoModal = false" @keydown.escape.window="viewPartidoModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900" x-text="viewPartidoData.nombre + (viewPartidoData.siglas ? ' (' + viewPartidoData.siglas + ')' : '')"></h3>
+                <button type="button" @click="viewPartidoModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-1">
+                    <p class="font-bold text-blue-900 uppercase text-[10px]">Candidato a Alcalde</p>
+                    <p class="text-sm font-extrabold text-blue-950" x-text="viewPartidoData.alcalde || 'Por definir'"></p>
+                </div>
+                <div class="space-y-1">
+                    <p class="font-bold text-gray-700 uppercase text-[10px] tracking-wider">Integrantes de la Lista / Regidores</p>
+                    <template x-if="viewPartidoData.integrantes_json.length === 0">
+                        <p class="text-xs text-gray-400 text-center py-4">No hay candidatos registrados en esta lista.</p>
+                    </template>
+                    <template x-if="viewPartidoData.integrantes_json.length > 0">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-50 text-gray-500 uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Cargo</th>
+                                    <th class="px-3 py-2">Apellidos y Nombres</th>
+                                    <th class="px-3 py-2">DNI</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200 bg-white">
+                                <template x-for="(item, index) in viewPartidoData.integrantes_json" :key="index">
+                                    <tr>
+                                        <td class="px-3 py-2 font-bold text-blue-700" x-text="item.cargo"></td>
+                                        <td class="px-3 py-2 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
+                                        <td class="px-3 py-2 font-mono text-gray-600" x-text="item.dni || '--'"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </template>
+                </div>
+
+                <template x-if="viewPartidoData.expediente_pdf">
+                    <div class="pt-2">
+                        <a :href="viewPartidoData.expediente_pdf" target="_blank" class="inline-flex items-center text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold shadow-xs">
+                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            <span>Descargar / Ver Expediente PDF de la Lista</span>
+                        </a>
+                    </div>
+                </template>
+            </div>
+
+            <div class="pt-3 border-t flex justify-end">
+                <button type="button" @click="viewPartidoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cerrar</button>
+            </div>
+        </div>
+    </div>

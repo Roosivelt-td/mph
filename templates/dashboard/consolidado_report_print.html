@@ -1,0 +1,136 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consolidado General de Resultados Electorales</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 15mm 15mm 15mm 15mm;
+            @top-right {
+                content: "PÁGINA " counter(page) " DE " counter(pages);
+                font-family: Calibri, Arial, sans-serif;
+                font-size: 10pt;
+            }
+        }
+        body, html {
+            background-color: #f8fafc;
+            color: #000000;
+            font-family: Calibri, Arial, sans-serif;
+            font-size: 10pt;
+            line-height: 1.4;
+            margin: 0;
+            padding: 0;
+        }
+        .apa-document-container {
+            width: 297mm;
+            min-height: 210mm;
+            padding: 15mm;
+            margin: 15px auto;
+            background: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+        .print-controls-bar {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 9999;
+            display: flex;
+            gap: 10px;
+            background: rgba(15, 23, 42, 0.9);
+            padding: 8px 14px;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3);
+            backdrop-filter: blur(4px);
+        }
+        @media print {
+            .print-controls-bar { display: none !important; }
+            body, html { background: #ffffff !important; }
+            .apa-document-container {
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; font-size: 9pt; text-align: left; }
+        th { background-color: #f1f5f9; font-weight: bold; color: #0f172a; }
+    </style>
+</head>
+<body>
+    <!-- Floating Action Controls Bar -->
+    <div class="print-controls-bar">
+        <button type="button" onclick="window.print()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs flex items-center space-x-1.5 shadow-md transition-colors cursor-pointer">
+            <span>🖨️</span><span>Imprimir / Guardar como PDF (Ctrl+P)</span>
+        </button>
+        <button type="button" onclick="window.close()" class="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-xs flex items-center space-x-1.5 shadow-md transition-colors cursor-pointer">
+            <span>✕</span><span>Cerrar</span>
+        </button>
+    </div>
+
+    <div class="apa-document-container space-y-6">
+        <!-- Report Header -->
+        <div class="border-b pb-4 text-center space-y-1">
+            <h2 class="text-xs font-bold text-gray-500 uppercase tracking-widest">Municipalidad Provincial de Huamanga — Control Electoral 2026</h2>
+            <h1 class="text-xl font-black text-gray-900">CONSOLIDADO GENERAL DE RESULTADOS ELECTORALES</h1>
+            <p class="text-xs font-bold text-emerald-700">Centros Poblados con Proceso Electoral Finalizado y Certificado</p>
+            {% if proceso_selected %}
+            <p class="text-xs font-semibold text-blue-800 mt-1">Proceso: {{ proceso_selected.nombre }}</p>
+            {% endif %}
+        </div>
+
+        <div class="flex justify-between items-center text-xs text-slate-600 pb-2">
+            <p><strong>Total Centros Poblados Certificados:</strong> {{ total_count }}</p>
+            <p><strong>Fecha de Emisión:</strong> {{ fecha_impresion|date:"d/m/Y H:i" }}</p>
+        </div>
+
+        <!-- Main Summary Table -->
+        <table>
+            <thead>
+                <tr>
+                    <th class="w-12 text-center">N°</th>
+                    <th class="w-32">Distrito</th>
+                    <th class="w-48">Centro Poblado</th>
+                    <th class="text-center w-28">Electores Hábiles</th>
+                    <th class="text-center w-28">Total Votantes</th>
+                    <th class="text-center w-24">Participación</th>
+                    <th class="text-left">Partido Ganador / Lista Oficial Electa</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for res in resultados %}
+                <tr>
+                    <td class="text-center font-bold">{{ forloop.counter }}</td>
+                    <td class="font-bold text-slate-800">{{ res.centro_poblado.distrito.nombre|default:"--" }}</td>
+                    <td class="font-extrabold text-blue-900">{{ res.centro_poblado.nombre }}</td>
+                    <td class="text-center font-mono font-bold">{{ res.calc_total_electores }}</td>
+                    <td class="text-center font-mono font-bold text-emerald-800">{{ res.calc_total_votos }}</td>
+                    <td class="text-center font-mono font-bold text-slate-700">{{ res.calc_pct_participacion }}%</td>
+                    <td class="font-bold text-slate-900 flex items-center space-x-2">
+                        {% if res.lista_ganadora %}
+                        {% if res.lista_ganadora.logo %}
+                        <img src="{{ res.lista_ganadora.logo.url }}" class="w-5 h-5 object-contain rounded shrink-0 border p-0.5">
+                        {% endif %}
+                        <span>{{ res.lista_ganadora.nombre|default:res.lista_ganadora.partido_politico }}</span>
+                        {% else %}
+                        <span class="text-gray-400 italic">-- Sin ganador registrado --</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-6 text-gray-400 italic">No hay resultados consolidados de centros poblados finalizados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

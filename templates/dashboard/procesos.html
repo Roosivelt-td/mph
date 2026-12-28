@@ -102,19 +102,14 @@
                     <label class="block font-bold text-gray-700 uppercase mb-1">Nombre detallado de la elección *</label>
                     <input type="text" name="nombre" required class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 font-bold outline-none" placeholder="Ej. Elecciones Municipales de Centros Poblados 2026">
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block font-bold text-gray-700 uppercase mb-1">Departamento</label>
-                        <input type="text" name="departamento" value="Ayacucho" required class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
-                    </div>
-                    <div>
-                        <label class="block font-bold text-gray-700 uppercase mb-1">Municipalidad provincial</label>
-                        <select name="municipalidad_provincial_id" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none bg-white">
-                            {% for p in provincias %}
-                            <option value="{{ p.id }}">{{ p.nombre }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Municipalidad provincial *</label>
+                    <select name="municipalidad_provincial_id" required class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none bg-white font-bold">
+                        <option value="" disabled selected>-- Seleccione una provincia --</option>
+                        {% for p in provincias %}
+                        <option value="{{ p.id }}">{{ p.nombre }} - {{ p.departamento }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
                 <div>
                     <label class="block font-bold text-gray-700 uppercase mb-1">Fecha de elección *</label>

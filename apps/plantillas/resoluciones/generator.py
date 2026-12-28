@@ -13,6 +13,8 @@ PLANTILLA_OCROS = os.path.join(
     "plantillas",
     "OCROS_Cusi_Valle_San_Francisco.docx"
 )
+if not os.path.exists(PLANTILLA_OCROS):
+    PLANTILLA_OCROS = PLANTILLA_MATRIZ
 
 def esta_resaltado(run):
     """Verifica si un fragmento (run) tiene resalte o sombreado (ej. amarillo)."""

@@ -1,0 +1,291 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Informe Consolidado Oficial - {{ centro.nombre }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 15mm 15mm 15mm 15mm;
+            @top-right {
+                content: "PÁGINA " counter(page) " DE " counter(pages);
+                font-family: Calibri, Arial, sans-serif;
+                font-size: 10pt;
+            }
+        }
+        body, html {
+            background-color: #f8fafc;
+            color: #000000;
+            font-family: Calibri, Arial, sans-serif;
+            font-size: 10pt;
+            line-height: 1.4;
+            margin: 0;
+            padding: 0;
+        }
+        .apa-document-container {
+            width: 297mm;
+            min-height: 210mm;
+            padding: 15mm;
+            margin: 15px auto;
+            background: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+        .print-controls-bar {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 9999;
+            display: flex;
+            gap: 10px;
+            background: rgba(15, 23, 42, 0.9);
+            padding: 8px 14px;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3);
+            backdrop-filter: blur(4px);
+        }
+        @media print {
+            .print-controls-bar { display: none !important; }
+            body, html { background: #ffffff !important; }
+            .apa-document-container {
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .page-break { break-inside: avoid; page-break-inside: avoid; }
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #cbd5e1; padding: 5px 6px; font-size: 9pt; text-align: left; }
+        th { background-color: #f1f5f9; font-weight: bold; color: #0f172a; }
+    </style>
+</head>
+<body>
+    <!-- Floating Action Controls Bar -->
+    <div class="print-controls-bar">
+        <button type="button" onclick="window.print()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs flex items-center space-x-1.5 shadow-md transition-colors cursor-pointer">
+            <span>🖨️</span><span>Imprimir / Guardar como PDF (Ctrl+P)</span>
+        </button>
+        <button type="button" onclick="window.close()" class="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-xs flex items-center space-x-1.5 shadow-md transition-colors cursor-pointer">
+            <span>✕</span><span>Cerrar</span>
+        </button>
+    </div>
+
+    <div class="apa-document-container space-y-6">
+        <!-- Report Header -->
+        <div class="border-b pb-4 text-center space-y-1">
+            <h2 class="text-xs font-bold text-gray-500 uppercase tracking-widest">Municipalidad Provincial de Huamanga — Control Electoral 2026</h2>
+            <h1 class="text-xl font-black text-gray-900">INFORME ELECTORAL CONSOLIDADO OFICIAL</h1>
+            <p class="text-xs font-bold text-blue-700">{{ proceso.nombre }}</p>
+        </div>
+
+        <!-- General Info Grid -->
+        <div class="grid grid-cols-3 gap-4 bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs">
+            <div>
+                <p class="text-gray-500 font-semibold uppercase">Ubicación Geográfica</p>
+                <p class="font-bold text-gray-900 text-sm mt-0.5">📍 {{ centro.nombre }}</p>
+                <p class="text-gray-600 mt-0.5">Distrito: <strong class="text-gray-800">{{ centro.distrito.nombre }}</strong></p>
+                <p class="text-gray-600">Provincia: <strong class="text-gray-800">{{ centro.distrito.provincia.nombre }}</strong></p>
+            </div>
+            <div>
+                <p class="text-gray-500 font-semibold uppercase">Estadísticas Electorales</p>
+                <p class="text-gray-600 mt-0.5">Electores Hábiles (Totales): <strong class="text-blue-700 font-mono text-sm">{{ total_electores }}</strong></p>
+                <p class="text-gray-600">Total Votantes: <strong class="text-emerald-700 font-mono text-sm">{{ total_votos }}</strong></p>
+                <p class="text-gray-600">Participación: <strong class="font-mono text-sm text-emerald-800 font-extrabold">{{ pct_participacion }}%</strong></p>
+            </div>
+            <div>
+                <p class="text-gray-500 font-semibold uppercase">Incidencias y Observaciones</p>
+                <p class="text-gray-600 mt-0.5">Incidencias Violentas:
+                    {% if consolidado.incidencias_violentas %}
+                    <span class="px-2 py-0.5 rounded font-bold bg-red-100 text-red-800">SÍ</span>
+                    {% else %}
+                    <span class="px-2 py-0.5 rounded font-bold bg-emerald-100 text-emerald-800">NO</span>
+                    {% endif %}
+                </p>
+                <p class="text-gray-600 mt-1">Observaciones: <span class="italic text-gray-700">{{ consolidado.observaciones|default:"Ninguna" }}</span></p>
+            </div>
+        </div>
+
+        <!-- SECTION 1: Listado de Partidos e Integrantes -->
+        <div class="space-y-4">
+            <h3 class="text-sm font-extrabold text-gray-900 border-b-2 border-gray-900 pb-1">
+                1. Listado de Partidos Políticos y Candidatos (Integrantes de Lista)
+            </h3>
+
+            <div class="space-y-4">
+                {% for res in partidos_resultados %}
+                <div class="border border-gray-300 rounded-lg bg-white p-3 space-y-2 page-break">
+                    <div class="flex justify-between items-center border-b border-gray-200 pb-2">
+                        <div>
+                            <h4 class="font-black text-gray-900 text-sm uppercase">{{ res.partido.nombre }}</h4>
+                            {% if res.partido.siglas %}<p class="text-[11px] text-blue-700 font-mono font-bold">Siglas: {{ res.partido.siglas }}</p>{% endif %}
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[11px] text-gray-500 font-bold block">Votación Obtenida</span>
+                            <span class="text-sm font-extrabold text-emerald-700 font-mono">{{ res.votos }} votos ({{ res.porcentaje_str }}%)</span>
+                        </div>
+                    </div>
+
+                    <div class="border border-gray-200 rounded overflow-hidden">
+                        {% if res.integrantes %}
+                        <table>
+                            <thead>
+                                <tr class="bg-gray-100">
+                                    <th class="w-1/4">CARGO</th>
+                                    <th class="w-2/4">APELLIDOS Y NOMBRES</th>
+                                    <th class="w-1/4 text-center">DNI</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for i in res.integrantes %}
+                                <tr>
+                                    <td class="font-extrabold text-blue-800 text-[9pt] uppercase">{{ i.tipo_cargo.cargo|default:"Regidor" }}</td>
+                                    <td class="font-bold text-gray-900 text-[9pt]">{{ i.nombre }} {{ i.apellido_paterno }} {{ i.apellido_materno }}</td>
+                                    <td class="text-center font-mono font-bold text-gray-800 text-[9pt]">{{ i.dni|default:"--" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% else %}
+                        <div class="p-2 text-center text-gray-400 italic text-xs">No hay candidatos registrados para este partido.</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-xs text-gray-500 italic p-3 border rounded bg-gray-50">No hay partidos políticos registrados.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- SECTION 2: Resultados de Votación por Partido -->
+        <div class="space-y-3 page-break">
+            <h3 class="text-sm font-extrabold text-gray-900 border-b pb-1">
+                2. Resultados de Votación por Partido Político
+            </h3>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-left">Partido Político</th>
+                        <th class="text-center">Votos Obtenidos</th>
+                        <th class="text-center">Porcentaje (%)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for res in partidos_resultados %}
+                    <tr>
+                        <td class="font-bold text-gray-900">
+                            {{ res.partido.nombre }} {% if res.partido.siglas %}<span class="text-gray-500 font-mono">({{ res.partido.siglas }})</span>{% endif %}
+                        </td>
+                        <td class="text-center font-extrabold text-blue-700 font-mono">{{ res.votos }}</td>
+                        <td class="text-center font-extrabold text-emerald-700 font-mono">{{ res.porcentaje_str }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <!-- Resumen Totales -->
+            <div class="grid grid-cols-4 gap-2 pt-2 text-xs">
+                <div class="border border-amber-300 bg-amber-50 rounded p-2 text-center">
+                    <p class="text-[10px] text-amber-800 font-bold uppercase">Blancos</p>
+                    <p class="text-sm font-black text-amber-900">{{ total_blancos }} ({{ pct_blancos }}%)</p>
+                </div>
+                <div class="border border-red-300 bg-red-50 rounded p-2 text-center">
+                    <p class="text-[10px] text-red-800 font-bold uppercase">Nulos</p>
+                    <p class="text-sm font-black text-red-900">{{ total_nulos }} ({{ pct_nulos }}%)</p>
+                </div>
+                <div class="border border-purple-300 bg-purple-50 rounded p-2 text-center">
+                    <p class="text-[10px] text-purple-800 font-bold uppercase">Impugnados</p>
+                    <p class="text-sm font-black text-purple-900">{{ total_impugnados }} ({{ pct_impugnados }}%)</p>
+                </div>
+                <div class="border border-emerald-300 bg-emerald-50 rounded p-2 text-center">
+                    <p class="text-[10px] text-emerald-800 font-bold uppercase">Total Votos</p>
+                    <p class="text-sm font-black text-emerald-900">{{ total_votos }} (100.00%)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION 3: Desglose Detallado de Votos por Mesas Electorales (Matriz) -->
+        <div class="space-y-3 page-break">
+            <h3 class="text-sm font-extrabold text-gray-900 border-b pb-1">
+                3. Desglose Detallado de Votos por Mesas Electorales
+            </h3>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-left w-48">Organización / Categoría</th>
+                        {% for m in mesas %}
+                        <th class="text-center">
+                            <span>Mesa N° {{ m.numero_mesa }}</span>
+                            <span class="block text-[8pt] font-semibold text-blue-700 font-mono">{{ m.electores_habiles }} hab.</span>
+                        </th>
+                        {% endfor %}
+                        <th class="text-center bg-slate-200">TOTAL VOTOS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p_fila in partidos_filas %}
+                    <tr>
+                        <td class="font-bold text-gray-900">{{ p_fila.partido.nombre }}</td>
+                        {% for v_m in p_fila.votos_mesas %}
+                        <td class="text-center font-mono font-bold text-blue-800">{{ v_m }}</td>
+                        {% endfor %}
+                        <td class="text-center font-mono font-extrabold text-blue-900 bg-slate-50">{{ p_fila.total_partido }}</td>
+                    </tr>
+                    {% endfor %}
+
+                    <!-- Votos Blancos -->
+                    <tr>
+                        <td class="font-bold text-amber-900">Votos Blancos</td>
+                        {% for b_m in blancos_mesas %}
+                        <td class="text-center font-mono font-bold text-amber-800">{{ b_m }}</td>
+                        {% endfor %}
+                        <td class="text-center font-mono font-extrabold text-amber-900 bg-amber-50">{{ total_blancos }}</td>
+                    </tr>
+
+                    <!-- Votos Nulos -->
+                    <tr>
+                        <td class="font-bold text-red-900">Votos Nulos</td>
+                        {% for n_m in nulos_mesas %}
+                        <td class="text-center font-mono font-bold text-red-800">{{ n_m }}</td>
+                        {% endfor %}
+                        <td class="text-center font-mono font-extrabold text-red-900 bg-red-50">{{ total_nulos }}</td>
+                    </tr>
+
+                    <!-- Votos Impugnados -->
+                    <tr>
+                        <td class="font-bold text-purple-900">Votos Impugnados</td>
+                        {% for i_m in impugnados_mesas %}
+                        <td class="text-center font-mono font-bold text-purple-800">{{ i_m }}</td>
+                        {% endfor %}
+                        <td class="text-center font-mono font-extrabold text-purple-900 bg-purple-50">{{ total_impugnados }}</td>
+                    </tr>
+                </tbody>
+
+                <tfoot>
+                    <tr class="bg-slate-100 font-black">
+                        <td class="text-left uppercase">Total Votos Emitidos</td>
+                        {% for tot_m in totales_mesas %}
+                        <td class="text-center font-mono font-black">{{ tot_m }}</td>
+                        {% endfor %}
+                        <td class="text-center font-mono font-black bg-emerald-100">{{ total_votos }}</td>
+                    </tr>
+                    <tr class="bg-emerald-50 font-black">
+                        <td class="text-left uppercase text-emerald-900">Votos Válidos Por Mesa</td>
+                        {% for val_m in validos_mesas %}
+                        <td class="text-center font-mono font-bold text-emerald-800">{{ val_m }}</td>
+                        {% endfor %}
+                        <td class="text-center font-mono font-black text-emerald-950 bg-emerald-200">{{ total_validos }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,116 @@
+    <!-- MODAL: Ver Detalles de Votos y Resultados de la Mesa -->
+    <div x-show="viewMesaModal" @click="viewMesaModal = false" @keydown.escape.window="viewMesaModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" @click.stop>
+            <div class="bg-slate-900 text-white p-4 flex justify-between items-center shrink-0">
+                <div class="flex items-center space-x-2">
+                    <span class="text-base">📊</span>
+                    <div>
+                        <h3 class="text-sm font-extrabold" x-text="'Detalle de Votos - Mesa N° ' + selectedMesaView.numero_mesa"></h3>
+                        <p class="text-[11px] text-slate-300">Desglose de resultados electorales de la mesa.</p>
+                    </div>
+                </div>
+                <button type="button" @click="viewMesaModal = false" class="text-gray-300 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <div class="p-5 space-y-4 overflow-y-auto text-xs">
+                <!-- Métricas Principales de la Mesa -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-blue-700 uppercase">N° Mesa</p>
+                        <p class="text-base font-black text-blue-950 font-mono mt-0.5" x-text="'Mesa ' + selectedMesaView.numero_mesa"></p>
+                    </div>
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-blue-700 uppercase">Electores Hábiles</p>
+                        <p class="text-base font-black text-blue-950 font-mono mt-0.5" x-text="selectedMesaView.electores_habiles"></p>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-emerald-700 uppercase">Total Votos Emitidos</p>
+                        <p class="text-base font-black text-emerald-950 font-mono mt-0.5">
+                            <span x-text="selectedMesaView.total_votos"></span>
+                            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-100/80 px-1 py-0.5 rounded ml-1 font-mono" x-text="'(' + (selectedMesaView.electores_habiles > 0 ? (selectedMesaView.total_votos / selectedMesaView.electores_habiles * 100).toFixed(2) : '0.00') + '%)'"></span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Votos Válidos (Card principal) -->
+                <div class="grid grid-cols-1 gap-2">
+                    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl flex items-center justify-between">
+                        <span class="font-extrabold text-emerald-900 uppercase text-xs">VOTOS VÁLIDOS</span>
+                        <div class="flex items-center space-x-2 font-mono">
+                            <span class="text-sm font-black text-emerald-950" x-text="selectedMesaView.votos_validos"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Desglose de Votos por Partido Político en la Mesa -->
+                <div class="space-y-2">
+                    <p class="font-extrabold text-gray-800 uppercase text-[10px] tracking-wider">Votos por Partido Político</p>
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Partido Político</th>
+                                    <th class="px-3 py-2 text-center">Votos</th>
+                                    <th class="px-3 py-2 text-right">Porcentaje</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                <template x-for="(votosCount, partidoId) in selectedMesaView.votos_partidos" :key="partidoId">
+                                    <tr>
+                                        <td class="px-3 py-2 font-extrabold text-gray-900 uppercase" x-text="partidosMap[partidoId] ? partidosMap[partidoId].nombre : ('Partido #' + partidoId)"></td>
+                                        <td class="px-3 py-2 text-center font-mono font-bold text-blue-700" x-text="votosCount"></td>
+                                        <td class="px-3 py-2 text-right font-mono font-semibold text-gray-700" x-text="(selectedMesaView.total_votos > 0 ? (votosCount / selectedMesaView.total_votos * 100).toFixed(2) : '0.00') + '%'"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Otros Tipos de Votos (Blancos, Nulos e Impugnados) con el diseño de tabla -->
+                <div class="space-y-2">
+                    <p class="font-extrabold text-gray-800 uppercase text-[10px] tracking-wider">Otros Tipos de Votos (Blancos, Nulos e Impugnados)</p>
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Tipo de Voto</th>
+                                    <th class="px-3 py-2 text-center">Votos</th>
+                                    <th class="px-3 py-2 text-right">Porcentaje</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-gray-800 uppercase">Votos Blancos</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-gray-900" x-text="selectedMesaView.votos_blancos"></td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-gray-700" x-text="(selectedMesaView.total_votos > 0 ? (selectedMesaView.votos_blancos / selectedMesaView.total_votos * 100).toFixed(2) : '0.00') + '%'"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-rose-700 uppercase">Votos Nulos</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-rose-700" x-text="selectedMesaView.votos_nulos"></td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-rose-700" x-text="(selectedMesaView.total_votos > 0 ? (selectedMesaView.votos_nulos / selectedMesaView.total_votos * 100).toFixed(2) : '0.00') + '%'"></td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-amber-700 uppercase">Votos Impugnados</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-amber-700" x-text="selectedMesaView.votos_impugnados"></td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-amber-700" x-text="(selectedMesaView.total_votos > 0 ? (selectedMesaView.votos_impugnados / selectedMesaView.total_votos * 100).toFixed(2) : '0.00') + '%'"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Acta PDF Link -->
+                <template x-if="selectedMesaView.acta_pdf">
+                    <div class="pt-1">
+                        <a :href="selectedMesaView.acta_pdf" target="_blank" class="inline-flex items-center text-xs bg-sky-600 hover:bg-sky-700 text-white px-3 py-2 rounded-lg font-bold shadow-xs transition-colors">
+                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                            <span>Ver Acta PDF de la Mesa</span>
+                        </a>
+                    </div>
+                </template>
+            </div>
+            <div class="p-3 bg-gray-50 border-t flex justify-end shrink-0">
+                <button type="button" @click="viewMesaModal = false" class="px-4 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg font-medium text-xs cursor-pointer">Cerrar</button>
+            </div>
+        </div>
+    </div>

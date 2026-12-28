@@ -18,48 +18,27 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.sites',
 
     # Third party
     'storages',
-    'allauth',
-    'allauth.account',
-    'allauth.socialaccount',
-    'allauth.socialaccount.providers.google',
 
     # Local apps
-    'apps.usuarios',
-    'apps.territorio',
-    'apps.elecciones',
-    'apps.partidos',
-    'apps.listas',
-    'apps.mesas',
-    'apps.actas',
-    'apps.resultados',
-    'apps.verificaciones',
-    'apps.auditoria',
-    'apps.pdf_selector',
+    'apps.usuarios.apps.UsuariosConfig',
+    'apps.territorio.apps.TerritorioConfig',
+    'apps.elecciones.apps.EleccionesConfig',
+    'apps.partidos.apps.PartidosConfig',
+    'apps.listas.apps.ListasConfig',
+    'apps.mesas.apps.MesasConfig',
+    'apps.actas.apps.ActasConfig',
+    'apps.resultados.apps.ResultadosConfig',
+    'apps.verificaciones.apps.VerificacionesConfig',
+    'apps.auditoria.apps.AuditoriaConfig',
+    'apps.pdf_selector.apps.PdfSelectorConfig',
     'apps.plantillas.resoluciones',
 ]
 
-SITE_ID = 1
-
-AUTHENTICATION_BACKENDS = [
-    'django.contrib.auth.backends.ModelBackend',
-    'allauth.account.auth_backends.AuthenticationBackend',
-]
-
-SOCIALACCOUNT_PROVIDERS = {
-    'google': {
-        'SCOPE': ['profile', 'email'],
-        'AUTH_PARAMS': {'access_type': 'online'}
-    }
-}
-
-PRIMARY_ADMIN_EMAIL = os.getenv("PRIMARY_ADMIN_EMAIL", "admin@electoral.gob.pe")
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/login/'
-SOCIALACCOUNT_ADAPTER = 'apps.usuarios.adapters.RestrictedGoogleAdapter'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -68,7 +47,6 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'allauth.account.middleware.AccountMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'apps.elecciones.middleware.LoginRequiredMiddleware',
@@ -95,7 +73,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASE_URL = os.getenv("DATABASE_URL")
-if DATABASE_URL:
+if DATABASE_URL and not DEBUG:
     DATABASES = {
         "default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, ssl_require=True)
     }
@@ -145,7 +123,7 @@ STORAGES = {
             "default_acl": None,
             "querystring_auth": True,
             "querystring_expire": 300,
-            "file_overwrite": False,
+            "file_overwrite": True,
         },
     },
     "staticfiles": {

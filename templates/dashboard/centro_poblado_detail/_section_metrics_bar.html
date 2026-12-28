@@ -1,0 +1,47 @@
+<!-- ========================================== -->
+<!-- SECCIÓN: BARRA DE MÉTRICAS Y RESUMEN -->
+<!-- ========================================== -->
+<!-- Barra horizontal responsive con tarjetas de totales de votos, válidos, blancos, nulos, impugnados y participación -->
+<div class="flex flex-row flex-nowrap items-stretch gap-2 sm:gap-3 overflow-x-auto custom-scrollbar pb-1.5 w-full">
+    <!-- Tarjeta 1: Total de Votos Emitidos -->
+    <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-slate-700 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-slate-800 transition-all">
+        <p class="text-[9px] sm:text-[10px] font-black text-gray-400 uppercase tracking-wider whitespace-nowrap truncate">TOTAL DE VOTOS</p>
+        <p class="text-xl sm:text-2xl font-black text-gray-900 tracking-tight tabular-nums">{{ total_votos }}</p>
+        <span class="text-[9px] text-gray-400 block font-semibold whitespace-nowrap">Emitidos</span>
+    </div>
+
+    <!-- Tarjeta 2: Votos Válidos -->
+    <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-emerald-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-emerald-600 transition-all">
+        <p class="text-[9px] sm:text-[10px] font-black text-emerald-600 uppercase tracking-wider whitespace-nowrap truncate">VOTOS VÁLIDOS</p>
+        <p class="text-xl sm:text-2xl font-black text-emerald-700 tracking-tight tabular-nums">{{ total_validos }}</p>
+        <span class="text-[9px] text-emerald-600 block font-semibold whitespace-nowrap">Suma Partidos</span>
+    </div>
+
+    <!-- Tarjeta 3: Votos Blancos -->
+    <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-slate-400 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-slate-500 transition-all">
+        <p class="text-[9px] sm:text-[10px] font-black text-gray-500 uppercase tracking-wider whitespace-nowrap truncate">VOTOS BLANCOS</p>
+        <p class="text-xl sm:text-2xl font-black text-gray-800 tracking-tight tabular-nums">{{ total_blancos }}</p>
+        <span class="text-[9px] text-gray-400 block font-semibold whitespace-nowrap">Manual</span>
+    </div>
+
+    <!-- Tarjeta 4: Votos Nulos -->
+    <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-rose-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-rose-600 transition-all">
+        <p class="text-[9px] sm:text-[10px] font-black text-rose-600 uppercase tracking-wider whitespace-nowrap truncate">VOTOS NULOS</p>
+        <p class="text-xl sm:text-2xl font-black text-rose-700 tracking-tight tabular-nums">{{ total_nulos }}</p>
+        <span class="text-[9px] text-rose-500 block font-semibold whitespace-nowrap">Manual</span>
+    </div>
+
+    <!-- Tarjeta 5: Votos Impugnados -->
+    <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-amber-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-amber-600 transition-all">
+        <p class="text-[9px] sm:text-[10px] font-black text-amber-600 uppercase tracking-wider whitespace-nowrap truncate">IMPUGNADOS</p>
+        <p class="text-xl sm:text-2xl font-black text-amber-700 tracking-tight tabular-nums">{{ total_impugnados }}</p>
+        <span class="text-[9px] text-amber-500 block font-semibold whitespace-nowrap">Manual</span>
+    </div>
+
+    <!-- Tarjeta 6: Porcentaje de Participación -->
+    <div class="flex-1 min-w-[115px] sm:min-w-[125px] lg:min-w-0 bg-white border-t-4 border-indigo-500 border-x border-b border-gray-200 rounded-xl p-2.5 sm:p-3 shadow-2xs text-center flex flex-col justify-center space-y-0.5 hover:border-indigo-600 transition-all">
+        <p class="text-[9px] sm:text-[10px] font-black text-indigo-600 uppercase tracking-wider whitespace-nowrap truncate">PARTICIPACIÓN</p>
+        <p class="text-xl sm:text-2xl font-black text-indigo-800 tracking-tight tabular-nums">{{ pct_participacion }}%</p>
+        <span class="text-[9px] text-indigo-600 block font-semibold whitespace-nowrap">Emitidos / Hábiles</span>
+    </div>
+</div>

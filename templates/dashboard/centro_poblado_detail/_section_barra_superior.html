@@ -1,0 +1,55 @@
+<!-- ========================================== -->
+<!-- SECCIÓN: BARRA SUPERIOR (ESTADO Y BLOQUEO) -->
+<!-- ========================================== -->
+<!-- Contenedor principal que muestra si el proceso electoral está abierto para edición o bloqueado -->
+<div class="bg-white border-2 border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <!-- Indicador de estado visual (icono de candado y etiquetas) -->
+    <div class="flex items-center space-x-3">
+        <!-- Icono de estado con colores dinámicos según el bloqueo -->
+        <span class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"
+              :class="isBloqueado ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'">
+            <span x-text="isBloqueado ? '🔒' : '🔓'"></span>
+        </span>
+        <!-- Textos informativos de estado -->
+        <div>
+            <div class="flex items-center space-x-2">
+                <span class="text-xs font-black uppercase tracking-wider"
+                      :class="isBloqueado ? 'text-amber-900' : 'text-emerald-900'">
+                    <span x-text="isBloqueado ? 'Proceso Electoral Finalizado (Contenido Bloqueado)' : 'Proceso Electoral En Edición (Abierto)'"></span>
+                </span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider"
+                      :class="isBloqueado ? 'bg-amber-200 text-amber-900' : 'bg-emerald-200 text-emerald-900'">
+                    <span x-text="isBloqueado ? 'BLOQUEADO' : 'EDITABLE'"></span>
+                </span>
+            </div>
+            <p class="text-xs text-gray-500 mt-0.5">
+                <span x-text="isBloqueado ? 'No se permiten registros, ediciones ni eliminaciones mientras el proceso esté finalizado.' : 'Se pueden registrar, modificar y eliminar mesas, actas y candidatos.'"></span>
+            </p>
+        </div>
+    </div>
+
+    <!-- Controles de acción y switch de bloqueo -->
+    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        {% if completion_errors %}
+        <!-- Botón de advertencia si hay requisitos pendientes antes de finalizar -->
+        <button type="button"
+                x-show="!isBloqueado"
+                @click="checkCompletionErrors()"
+                class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center space-x-1.5 transition-colors cursor-pointer"
+                title="Ver requisitos pendientes para finalizar el proceso">
+            <span>⚠️</span>
+            <span>Ver requisitos pendientes</span>
+        </button>
+        {% endif %}
+        <!-- Switch interactivo para alternar el estado de bloqueo del CCPP -->
+        <div class="flex items-center space-x-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <span class="text-xs font-bold text-gray-700 select-none cursor-pointer" @click="$refs.bloqueoToggle.click()">
+                <span x-text="isBloqueado ? '🔓 Desbloquear para Editar' : '🏁 Terminar Proceso Electoral'"></span>
+            </span>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" x-ref="bloqueoToggle" :checked="isBloqueado" @change="toggleBloqueo($event)" class="sr-only peer">
+                <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+            </label>
+        </div>
+    </div>
+</div>

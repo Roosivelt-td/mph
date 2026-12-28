@@ -1,8 +1,7 @@
 from django.contrib import admin
-from .models import MesaElectoral
+from .models import Mesa
 
-@admin.register(MesaElectoral)
-class MesaElectoralAdmin(admin.ModelAdmin):
-    list_display = ('numero_mesa', 'proceso', 'centro_poblado', 'electores_habiles')
-    list_filter = ('proceso', 'centro_poblado__distrito')
-    search_fields = ('numero_mesa', 'centro_poblado__nombre')
+@admin.register(Mesa)
+class MesaAdmin(admin.ModelAdmin):
+    list_display = ('num_mesa', 'fecha_creacion')
+    search_fields = ('num_mesa',)

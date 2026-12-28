@@ -1,0 +1,154 @@
+    <!-- MODAL: Resumen General de Todas las Mesas Electorales -->
+    <div x-show="viewTodasMesasModal" @click="viewTodasMesasModal = false" @keydown.escape.window="viewTodasMesasModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" @click.stop>
+            <div class="bg-slate-900 text-white p-4 flex justify-between items-center shrink-0">
+                <div class="flex items-center space-x-2">
+                    <span class="text-base">📈</span>
+                    <div>
+                        <h3 class="text-sm font-extrabold">Resumen General - Todas las Mesas Electorales</h3>
+                        <p class="text-[11px] text-slate-300">Consolidado general de votos y partidos del centro poblado.</p>
+                    </div>
+                </div>
+                <button type="button" @click="viewTodasMesasModal = false" class="text-gray-300 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <div class="p-5 space-y-4 overflow-y-auto text-xs" x-data="{ showDesgloseMesas: false }">
+                <!-- Métricas Totales de Mesas -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-blue-700 uppercase">Total Mesas</p>
+                        <p class="text-base font-black text-blue-950 font-mono mt-0.5">{{ mesas|length }}</p>
+                    </div>
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-blue-700 uppercase">Electores Hábiles</p>
+                        <p class="text-base font-black text-blue-950 font-mono mt-0.5">{{ total_electores|default:0 }}</p>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-emerald-700 uppercase">Total Votos Emitidos</p>
+                        <p class="text-base font-black text-emerald-950 font-mono mt-0.5">
+                            {{ total_votos|default:0 }}
+                            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-100/80 px-1 py-0.5 rounded ml-1 font-mono">({{ pct_participacion|default:"0.00" }}%)</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Votos Válidos (Card principal) -->
+                <div class="grid grid-cols-1 gap-2">
+                    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl flex items-center justify-between">
+                        <span class="font-extrabold text-emerald-900 uppercase text-xs">VOTOS VÁLIDOS</span>
+                        <div class="flex items-center space-x-2 font-mono">
+                            <span class="text-sm font-black text-emerald-950">{{ total_validos|default:0 }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Desglose General de Votos por Partido Político (Consolidado) -->
+                <div class="space-y-2">
+                    <p class="font-extrabold text-gray-800 uppercase text-[10px] tracking-wider">Votos por Partido Político (Consolidado)</p>
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Partido Político</th>
+                                    <th class="px-3 py-2 text-center">Votos</th>
+                                    <th class="px-3 py-2 text-right">Porcentaje</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                {% for res in partidos_resultados %}
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-gray-900 uppercase">{{ res.partido.nombre }}</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-blue-700">{{ res.votos }}</td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-gray-700">{{ res.porcentaje }}%</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="3" class="px-3 py-4 text-center text-gray-400">No hay partidos registrados.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Otros Tipos de Votos (Blancos, Nulos e Impugnados) con el diseño de tabla (abajo de Partidos) -->
+                <div class="space-y-2">
+                    <p class="font-extrabold text-gray-800 uppercase text-[10px] tracking-wider">Otros Tipos de Votos (Blancos, Nulos e Impugnados)</p>
+                    <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Tipo de Voto</th>
+                                    <th class="px-3 py-2 text-center">Votos</th>
+                                    <th class="px-3 py-2 text-right">Porcentaje</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-gray-800 uppercase">Votos Blancos</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-gray-900">{{ total_blancos|default:0 }}</td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-gray-700">{% if total_votos > 0 %}{% widthratio total_blancos total_votos 100 %}{% else %}0{% endif %}%</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-rose-700 uppercase">Votos Nulos</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-rose-700">{{ total_nulos|default:0 }}</td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-rose-700">{% if total_votos > 0 %}{% widthratio total_nulos total_votos 100 %}{% else %}0{% endif %}%</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-amber-700 uppercase">Votos Impugnados</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-amber-700">{{ total_impugnados|default:0 }}</td>
+                                    <td class="px-3 py-2 text-right font-mono font-semibold text-amber-700">{% if total_votos > 0 %}{% widthratio total_impugnados total_votos 100 %}{% else %}0{% endif %}%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- DESGLOSE POR MESA (COLLAPSIBLE / ACORDEÓN CON ICONO) -->
+                <div class="border border-gray-200 rounded-xl overflow-hidden bg-white">
+                    <button type="button" @click="showDesgloseMesas = !showDesgloseMesas" class="w-full p-3 bg-gray-50 hover:bg-gray-100 flex items-center justify-between font-extrabold text-gray-800 uppercase text-[10px] tracking-wider transition-colors cursor-pointer">
+                        <div class="flex items-center space-x-2">
+                            <span>📋</span>
+                            <span>Desglose por Mesa</span>
+                        </div>
+                        <span class="text-sm font-bold text-blue-600 transition-transform duration-200" :style="showDesgloseMesas ? 'transform: rotate(180deg)' : ''">▼</span>
+                    </button>
+
+                    <div x-show="showDesgloseMesas" x-cloak class="border-t border-gray-200 overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-gray-100 text-gray-600 font-semibold uppercase text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2">Mesa</th>
+                                    <th class="px-3 py-2 text-center">Hábiles</th>
+                                    <th class="px-3 py-2 text-center">Válidos</th>
+                                    <th class="px-3 py-2 text-center">Blancos</th>
+                                    <th class="px-3 py-2 text-center">Nulos</th>
+                                    <th class="px-3 py-2 text-center">Impugnados</th>
+                                    <th class="px-3 py-2 text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                {% for mesa in mesas %}
+                                <tr>
+                                    <td class="px-3 py-2 font-extrabold text-blue-700">Mesa N° {{ mesa.numero_mesa }}</td>
+                                    <td class="px-3 py-2 text-center font-mono">{{ mesa.electores_habiles }}</td>
+                                    <td class="px-3 py-2 text-center font-mono font-bold text-emerald-700">{{ mesa.votos_validos }}</td>
+                                    <td class="px-3 py-2 text-center font-mono">{{ mesa.votos_blancos }}</td>
+                                    <td class="px-3 py-2 text-center font-mono text-rose-600">{{ mesa.votos_nulos }}</td>
+                                    <td class="px-3 py-2 text-center font-mono text-amber-600">{{ mesa.votos_impugnados }}</td>
+                                    <td class="px-3 py-2 text-right font-mono font-black">{{ mesa.total_votos }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="7" class="px-3 py-4 text-center text-gray-400">No hay mesas registradas.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="p-3 bg-gray-50 border-t flex justify-end shrink-0">
+                <button type="button" @click="viewTodasMesasModal = false" class="px-4 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg font-medium text-xs cursor-pointer">Cerrar</button>
+            </div>
+        </div>
+    </div>

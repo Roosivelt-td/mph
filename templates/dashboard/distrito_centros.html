@@ -234,8 +234,8 @@
                             </div>
                         </template>
 
-                        <!-- PDF Consolidado PDF -->
-                        <template x-if="selectedCp && selectedCp.consolidado_pdf">
+                        <!-- PDF Consolidado PDF (Sólo aparece cuando el proceso está finalizado/bloqueado) -->
+                        <template x-if="selectedCp && selectedCp.bloqueado && selectedCp.consolidado_pdf">
                             <a :href="selectedCp.consolidado_pdf" target="_blank" class="p-3 bg-blue-50 border border-blue-200 hover:bg-blue-100/80 rounded-xl flex items-center justify-between text-xs transition-colors group">
                                 <div class="flex items-center space-x-2 min-w-0">
                                     <span class="w-7 h-7 rounded-lg bg-blue-200 text-blue-800 flex items-center justify-center shrink-0 font-bold">PDF</span>
@@ -263,31 +263,6 @@
                         </template>
                     </div>
                 </div>
-
-                <!-- SECTION 2: Actas por Mesa Electoral (3 por línea) -->
-                <template x-if="selectedCp && selectedCp.mesas && selectedCp.mesas.length > 0">
-                    <div class="space-y-2">
-                        <h4 class="text-xs font-extrabold text-gray-700 uppercase tracking-wider">Actas por Mesa Electoral</h4>
-                        <div class="grid grid-cols-3 gap-2">
-                            <template x-for="m in selectedCp.mesas" :key="m.numero_mesa">
-                                <div class="bg-gray-50 border border-gray-200 rounded-lg p-2 flex items-center justify-between text-xs">
-                                    <div class="min-w-0 pr-1">
-                                        <span class="font-mono font-extrabold text-blue-700 block text-[11px] truncate" x-text="'Mesa ' + m.numero_mesa"></span>
-                                        <span class="text-[9px] text-gray-500 block truncate" x-text="m.votos + ' v. / ' + m.electores + ' h.'"></span>
-                                    </div>
-                                    <template x-if="m.acta_pdf_url">
-                                        <a :href="m.acta_pdf_url" target="_blank" class="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded hover:bg-emerald-200 text-[10px] border border-emerald-300 transition-colors shrink-0">
-                                            PDF
-                                        </a>
-                                    </template>
-                                    <template x-if="!m.acta_pdf_url">
-                                        <span class="text-[9px] text-gray-400 bg-gray-100 px-1 py-0.5 rounded shrink-0">Sin PDF</span>
-                                    </template>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-                </template>
 
                 <!-- UNIFIED DETALLE DE VOTOS Y PARTIDOS CARD -->
                 <div class="bg-gray-50/60 border border-gray-200 rounded-xl p-4 space-y-3">
@@ -390,7 +365,7 @@
                 <h3 class="text-base font-bold text-gray-900">Habilitar Centros Poblados</h3>
                 <button type="button" @click="assignCentrosModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
             </div>
-            <form method="post" action="{% url 'proceso_centros_assign' proceso.id distrito.id %}" class="space-y-4 text-xs">
+            <form method="post" action="{% url 'proceso_centros_assign' proceso.slug_nombre distrito.slug_nombre %}" class="space-y-4 text-xs">
                 {% csrf_token %}
                 <p class="text-gray-600">Seleccione los centros poblados del distrito de <strong class="text-gray-900">{{ distrito.nombre }}</strong> que participarán en este proceso electoral:</p>
 

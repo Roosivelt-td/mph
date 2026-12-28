@@ -1,0 +1,505 @@
+    <!-- MODAL 6: Registrar Nueva Mesa Electoral -->
+    <div x-show="addMesaModal" @click="addMesaModal = false" @keydown.escape.window="addMesaModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Registrar Mesa Electoral</h3>
+                <button type="button" @click="addMesaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <form method="post" action="{% url 'mesa_create' %}" enctype="multipart/form-data" @submit="if (!validateMesaSubmit($event, 'add')) $event.preventDefault()" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="centro_id" value="{{ centro.id }}">
+                <input type="hidden" name="proceso_id" value="{{ proceso.id }}">
+                <input type="hidden" name="acta_pdf_base64" :value="addActaPdfBase64">
+                <input type="hidden" name="acta_pdf_filename" :value="addActaPdfFilename">
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Número / Código de Mesa *</label>
+                    <input type="text"
+                           list="mesasDisponiblesList"
+                           name="numero_mesa"
+                           x-model="addMesaNumero"
+                           inputmode="numeric"
+                           pattern="[0-9]+"
+                           @keydown="blockInvalidNumberKeys($event)"
+                           @input="addMesaNumero = formatMesaInput($event.target.value)"
+                           @blur="if (addMesaNumero && !addMesaNumeroInvalid) addMesaNumero = normalizeMesaNumber(addMesaNumero)"
+                           placeholder="Ej. 001"
+                           required
+                           autocomplete="off"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono text-xs bg-white">
+                    <datalist id="mesasDisponiblesList">
+                        {% for m_num in mesas_disponibles %}
+                        <option value="{{ m_num }}">Mesa N° {{ m_num }}</option>
+                        {% endfor %}
+                    </datalist>
+                    <template x-if="addMesaNumeroInvalid">
+                        <p class="text-[11px] font-bold text-red-600 mt-1">Ingrese solo números enteros positivos mayores a 0 (ej. 001, 002, 003).</p>
+                    </template>
+                    <template x-if="!addMesaNumeroInvalid && addMesaNumeroDuplicate">
+                        <p class="text-[11px] font-bold text-red-600 mt-1">La Mesa N° <span x-text="normalizeMesaNumber(addMesaNumero)"></span> ya se encuentra registrada en este centro poblado.</p>
+                    </template>
+                    <p class="text-[10px] text-gray-400 mt-1">Solo números enteros positivos (001, 002, 003...). No se permiten duplicados.</p>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Electores Hábiles en Mesa</label>
+                    <input type="number"
+                           name="electores_habiles"
+                           x-model.number="addMesaElectores"
+                           min="0"
+                           step="1"
+                           inputmode="numeric"
+                           @keydown="blockInvalidNumberKeys($event)"
+                           @input="addMesaElectores = sanitizeNonNegativeInt($event.target.value); $event.target.value = addMesaElectores"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                    <template x-if="addMesaExceedsElectores">
+                        <p class="text-[11px] font-bold text-red-600 mt-1">
+                            Error de validación: La suma total de votos (<span x-text="addMesaTotalVotes"></span>) supera a los Electores Hábiles en Mesa (<span x-text="addMesaElectores"></span>).
+                        </p>
+                    </template>
+                </div>
+
+                <!-- Votos por Partido Político (Inserción Individual) -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">VOTOS POR PARTIDO POLÍTICO (INSERCIÓN INDIVIDUAL)</p>
+                        <span class="text-[10px] text-gray-500 font-medium">Suma automática en Válidos</span>
+                    </div>
+                    <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {% for p in partidos %}
+                        <div class="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 gap-2">
+                            <div class="flex items-center space-x-2 min-w-0">
+                                {% if p.logo %}
+                                <img src="{{ p.logo.url }}" class="w-6 h-6 object-contain rounded shrink-0 bg-white border border-gray-200">
+                                {% else %}
+                                <div class="w-6 h-6 rounded bg-blue-100 text-blue-800 font-bold text-[10px] flex items-center justify-center shrink-0">{{ p.nombre|slice:":2"|upper }}</div>
+                                {% endif %}
+                                <div class="min-w-0">
+                                    <p class="font-bold text-gray-800 text-[11px] truncate">{{ p.nombre }}</p>
+                                    {% if p.siglas %}<p class="text-[9px] text-gray-500 font-medium">{{ p.siglas }}</p>{% endif %}
+                                </div>
+                            </div>
+                            <div class="w-24 shrink-0">
+                                <input type="number"
+                                       name="votos_partido_{{ p.id }}"
+                                       x-model.number="addMesaPartyVotes['{{ p.id }}']"
+                                       min="0"
+                                       step="1"
+                                       inputmode="numeric"
+                                       @keydown="blockInvalidNumberKeys($event)"
+                                       @input="addMesaPartyVotes['{{ p.id }}'] = sanitizeNonNegativeInt($event.target.value); $event.target.value = addMesaPartyVotes['{{ p.id }}']"
+                                       class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-900 text-right font-mono">
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="border-t pt-3 space-y-3">
+                    <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">RESULTADOS Y VOTOS EN ACTA</p>
+
+                    <!-- Fila 1: Válidos (Bloqueado / Auto-sumado) | Blancos -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                                <span>Votos Válidos <span class="text-[10px] font-normal text-emerald-700">(Auto-sumado)</span></span>
+                                <span class="text-[10px] text-gray-400">🔒 Bloqueado</span>
+                            </label>
+                            <input type="number" name="votos_validos" :value="addMesaValidVotes" min="0" step="1" readonly class="w-full px-3 py-2 border border-emerald-300 rounded-lg font-bold text-emerald-900 text-xs bg-emerald-50/80 cursor-not-allowed select-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Blancos</label>
+                            <input type="number"
+                                   name="votos_blancos"
+                                   x-model.number="addMesaVotes.blancos"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   @keydown="blockInvalidNumberKeys($event)"
+                                   @input="addMesaVotes.blancos = sanitizeNonNegativeInt($event.target.value); $event.target.value = addMesaVotes.blancos"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 2: Nulos | Impugnados -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Nulos</label>
+                            <input type="number"
+                                   name="votos_nulos"
+                                   x-model.number="addMesaVotes.nulos"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   @keydown="blockInvalidNumberKeys($event)"
+                                   @input="addMesaVotes.nulos = sanitizeNonNegativeInt($event.target.value); $event.target.value = addMesaVotes.nulos"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Impugnados</label>
+                            <input type="number"
+                                   name="votos_impugnados"
+                                   x-model.number="addMesaVotes.impugnados"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   @keydown="blockInvalidNumberKeys($event)"
+                                   @input="addMesaVotes.impugnados = sanitizeNonNegativeInt($event.target.value); $event.target.value = addMesaVotes.impugnados"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 3: Total Votos Emitidos (1 fila completa diseñada) -->
+                    <div class="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-3 rounded-xl shadow-xs border border-blue-700 flex flex-wrap items-center justify-between gap-2 px-4">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-sm">📊</span>
+                            <div>
+                                <span class="text-[11px] font-black uppercase tracking-wider block leading-tight">TOTAL VOTOS EN MESA</span>
+                                <span class="text-[10px] text-blue-200 font-medium">Suma automática de la mesa (enteros ≥ 0)</span>
+                            </div>
+                        </div>
+                        <span class="text-base font-black font-mono tracking-tight bg-white text-slate-900 px-3 py-1 rounded-lg border border-blue-200 tabular-nums"
+                              x-text="addMesaTotalVotes"></span>
+                    </div>
+                </div>
+
+                <!-- Acta Escaneada con PDF Selector -->
+                <div class="border-t pt-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-semibold text-gray-700 uppercase">Acta de Mesa (PDF)</label>
+                        <button type="button"
+                                @click="openPdfSelector('mesa_add')"
+                                class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shadow-xs transition-colors">
+                            <span>✂️</span>
+                            <span>Seleccionar con PDF Selector</span>
+                        </button>
+                    </div>
+
+                    <template x-if="addActaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900">
+                            <div class="min-w-0">
+                                <p class="font-bold text-[11px] truncate" x-text="'📄 ' + addActaPdfName"></p>
+                                <p class="text-[10px] text-emerald-700">Listo para guardar en la ruta oficial del acta de mesa.</p>
+                            </div>
+                            <button type="button" @click="clearSelectedPdf('add')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded font-bold text-[11px] shrink-0" title="Quitar archivo seleccionado">&times;</button>
+                        </div>
+                    </template>
+
+                    <input type="file"
+                           x-ref="addActaFileInput"
+                           name="acta_pdf"
+                           accept=".pdf,image/*"
+                           class="hidden"
+                           @change="addActaPdfName = $event.target.files[0] ? $event.target.files[0].name : ''; addActaPdfFilename = addActaPdfName; addActaPdfBase64 = ''">
+                    <p class="text-[10px] text-gray-400">Puede recortar páginas usando <strong>PDF Selector</strong> o subir un archivo directo.</p>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="addMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="addMesaSubmitting || !normalizeMesaNumber(addMesaNumero) || addMesaHasError"
+                            :class="(addMesaSubmitting || !normalizeMesaNumber(addMesaNumero) || addMesaHasError) ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        <span x-text="addMesaSubmitting ? 'Guardando...' : 'Guardar Mesa'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 7: Editar Mesa Electoral -->
+    <div x-show="editMesaModal" @click="editMesaModal = false" @keydown.escape.window="editMesaModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900">Editar Mesa Electoral</h3>
+                <button type="button" @click="editMesaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <form method="post" :action="'/mesas/' + selectedMesa.id + '/editar/'" enctype="multipart/form-data" @submit="if (!validateMesaSubmit($event, 'edit')) { $event.preventDefault(); } else if ($store.editSecurity) { $store.editSecurity.startSession(); }" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="acta_pdf_base64" :value="editActaPdfBase64">
+                <input type="hidden" name="acta_pdf_filename" :value="editActaPdfFilename">
+
+                <template x-if="selectedMesa.acta_pdf">
+                    <div class="flex items-center justify-between gap-2 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-sky-950 text-xs">
+                        <span class="font-bold truncate">📑 Acta actual registrada</span>
+                        <a :href="selectedMesa.acta_pdf" target="_blank" class="px-3 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded font-bold shrink-0 shadow-2xs transition-colors">Ver PDF anterior</a>
+                    </div>
+                </template>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Número / Código de Mesa *</label>
+                    <input type="text"
+                           list="editMesasDisponiblesList"
+                           name="numero_mesa"
+                           x-model="selectedMesa.numero_mesa"
+                           inputmode="numeric"
+                           pattern="[0-9]+"
+                           @keydown="blockInvalidNumberKeys($event)"
+                           @input="selectedMesa.numero_mesa = formatMesaInput($event.target.value)"
+                           @blur="if (selectedMesa.numero_mesa && !editMesaNumeroInvalid) selectedMesa.numero_mesa = normalizeMesaNumber(selectedMesa.numero_mesa)"
+                           required
+                           autocomplete="off"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono text-xs bg-white">
+                    <datalist id="editMesasDisponiblesList">
+                        <template x-if="selectedMesa.numero_mesa">
+                            <option :value="selectedMesa.numero_mesa" x-text="'Mesa N° ' + selectedMesa.numero_mesa"></option>
+                        </template>
+                        {% for m_num in mesas_disponibles %}
+                        <option value="{{ m_num }}">Mesa N° {{ m_num }}</option>
+                        {% endfor %}
+                    </datalist>
+                    <template x-if="editMesaNumeroInvalid">
+                        <p class="text-[11px] font-bold text-red-600 mt-1">Ingrese solo números enteros positivos mayores a 0 (ej. 001, 002, 003).</p>
+                    </template>
+                    <template x-if="!editMesaNumeroInvalid && editMesaNumeroDuplicate">
+                        <p class="text-[11px] font-bold text-red-600 mt-1">La Mesa N° <span x-text="normalizeMesaNumber(selectedMesa.numero_mesa)"></span> ya se encuentra registrada en este centro poblado.</p>
+                    </template>
+                    <p class="text-[10px] text-gray-400 mt-1">Solo números enteros positivos (001, 002, 003...). No se permiten duplicados.</p>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 uppercase mb-1">Electores Hábiles en Mesa</label>
+                    <input type="number"
+                           name="electores_habiles"
+                           x-model.number="selectedMesa.electores_habiles"
+                           min="0"
+                           step="1"
+                           inputmode="numeric"
+                           @keydown="blockInvalidNumberKeys($event)"
+                           @input="selectedMesa.electores_habiles = sanitizeNonNegativeInt($event.target.value); $event.target.value = selectedMesa.electores_habiles"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium text-xs">
+                    <template x-if="editMesaExceedsElectores">
+                        <p class="text-[11px] font-bold text-red-600 mt-1">
+                            Error de validación: La suma total de votos (<span x-text="editMesaTotalVotes"></span>) supera a los Electores Hábiles en Mesa (<span x-text="selectedMesa.electores_habiles"></span>).
+                        </p>
+                    </template>
+                </div>
+
+                <!-- Votos por Partido Político (Inserción Individual) -->
+                <div class="border-t pt-3 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">VOTOS POR PARTIDO POLÍTICO (INSERCIÓN INDIVIDUAL)</p>
+                        <span class="text-[10px] text-gray-500 font-medium">Suma automática en Válidos</span>
+                    </div>
+                    <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {% for p in partidos %}
+                        <div class="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 gap-2">
+                            <div class="flex items-center space-x-2 min-w-0">
+                                {% if p.logo %}
+                                <img src="{{ p.logo.url }}" class="w-6 h-6 object-contain rounded shrink-0 bg-white border border-gray-200">
+                                {% else %}
+                                <div class="w-6 h-6 rounded bg-blue-100 text-blue-800 font-bold text-[10px] flex items-center justify-center shrink-0">{{ p.nombre|slice:":2"|upper }}</div>
+                                {% endif %}
+                                <div class="min-w-0">
+                                    <p class="font-bold text-gray-800 text-[11px] truncate">{{ p.nombre }}</p>
+                                    {% if p.siglas %}<p class="text-[9px] text-gray-500 font-medium">{{ p.siglas }}</p>{% endif %}
+                                </div>
+                            </div>
+                            <div class="w-24 shrink-0">
+                                <input type="number"
+                                       name="votos_partido_{{ p.id }}"
+                                       x-model.number="selectedMesaPartyVotes['{{ p.id }}']"
+                                       min="0"
+                                       step="1"
+                                       inputmode="numeric"
+                                       @keydown="blockInvalidNumberKeys($event)"
+                                       @input="selectedMesaPartyVotes['{{ p.id }}'] = sanitizeNonNegativeInt($event.target.value); $event.target.value = selectedMesaPartyVotes['{{ p.id }}']"
+                                       class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-900 text-right font-mono">
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="border-t pt-3 space-y-3">
+                    <p class="font-bold text-gray-900 uppercase text-[10px] tracking-wider text-blue-700">RESULTADOS Y VOTOS EN ACTA</p>
+
+                    <!-- Fila 1: Válidos (Bloqueado / Auto-sumado) | Blancos -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                                <span>Votos Válidos <span class="text-[10px] font-normal text-emerald-700">(Auto-sumado)</span></span>
+                                <span class="text-[10px] text-gray-400">🔒 Bloqueado</span>
+                            </label>
+                            <input type="number" name="votos_validos" :value="editMesaValidVotes" min="0" step="1" readonly class="w-full px-3 py-2 border border-emerald-300 rounded-lg font-bold text-emerald-900 text-xs bg-emerald-50/80 cursor-not-allowed select-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Blancos</label>
+                            <input type="number"
+                                   name="votos_blancos"
+                                   x-model.number="selectedMesa.votos_blancos"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   @keydown="blockInvalidNumberKeys($event)"
+                                   @input="selectedMesa.votos_blancos = sanitizeNonNegativeInt($event.target.value); $event.target.value = selectedMesa.votos_blancos"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 2: Nulos | Impugnados -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Nulos</label>
+                            <input type="number"
+                                   name="votos_nulos"
+                                   x-model.number="selectedMesa.votos_nulos"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   @keydown="blockInvalidNumberKeys($event)"
+                                   @input="selectedMesa.votos_nulos = sanitizeNonNegativeInt($event.target.value); $event.target.value = selectedMesa.votos_nulos"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-gray-700 mb-1">Votos Impugnados</label>
+                            <input type="number"
+                                   name="votos_impugnados"
+                                   x-model.number="selectedMesa.votos_impugnados"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   @keydown="blockInvalidNumberKeys($event)"
+                                   @input="selectedMesa.votos_impugnados = sanitizeNonNegativeInt($event.target.value); $event.target.value = selectedMesa.votos_impugnados"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs font-bold text-gray-800">
+                        </div>
+                    </div>
+
+                    <!-- Fila 3: Total Votos Emitidos (1 fila completa diseñada) -->
+                    <div class="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-3 rounded-xl shadow-xs border border-blue-700 flex flex-wrap items-center justify-between gap-2 px-4">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-sm">📊</span>
+                            <div>
+                                <span class="text-[11px] font-black uppercase tracking-wider block leading-tight">TOTAL VOTOS EN MESA</span>
+                                <span class="text-[10px] text-blue-200 font-medium">Suma automática de la mesa (enteros ≥ 0)</span>
+                            </div>
+                        </div>
+                        <span class="text-base font-black font-mono tracking-tight bg-white text-slate-900 px-3 py-1 rounded-lg border border-blue-200 tabular-nums"
+                              x-text="editMesaTotalVotes"></span>
+                    </div>
+                </div>
+
+                <!-- Actualizar Acta Escaneada -->
+                <div class="border-t pt-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-semibold text-gray-700 uppercase">Actualizar Acta de Mesa (PDF)</label>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <template x-if="selectedMesa.acta_pdf">
+                                <a :href="selectedMesa.acta_pdf"
+                                   target="_blank"
+                                   class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shadow-xs transition-colors shrink-0">
+                                    <span>👁️</span>
+                                    <span>Ver PDF anterior</span>
+                                </a>
+                            </template>
+                            <button type="button"
+                                    @click="openPdfSelector('mesa_edit')"
+                                    class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-[11px] flex items-center space-x-1 shadow-xs transition-colors shrink-0">
+                                <span>🔄</span>
+                                <span>Actualizar PDF</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <template x-if="editActaPdfName">
+                        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900">
+                            <div class="min-w-0">
+                                <p class="font-bold text-[11px] truncate" x-text="'📄 ' + editActaPdfName"></p>
+                                <p class="text-[10px] text-emerald-700">Reemplazará el PDF del acta en su ruta oficial.</p>
+                            </div>
+                            <button type="button" @click="clearSelectedPdf('edit')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded font-bold text-[11px] shrink-0" title="Quitar archivo seleccionado">&times;</button>
+                        </div>
+                    </template>
+
+                    <input type="file"
+                           x-ref="editActaFileInput"
+                           name="acta_pdf"
+                           accept=".pdf,image/*"
+                           class="hidden">
+                </div>
+
+                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
+                        <div class="space-y-1">
+                            <label class="block font-black text-blue-950 uppercase text-[10px]">
+                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
+                            </label>
+                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </template>
+                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
+                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
+                        </div>
+                    </template>
+                    <div>
+                        <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación del Cambio (Obligatorio)
+                        </label>
+                        <textarea name="motivo_edicion" x-model="motivoEdicion" required rows="2" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Especifique la razón de la modificación..."></textarea>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex justify-end space-x-2">
+                    <button type="button" @click="editMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="editMesaSubmitting || !normalizeMesaNumber(selectedMesa.numero_mesa) || editMesaHasError || (((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim())"
+                            :class="(editMesaSubmitting || !normalizeMesaNumber(selectedMesa.numero_mesa) || editMesaHasError || (((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim())) ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        <span x-text="editMesaSubmitting ? 'Actualizando...' : 'Actualizar Mesa'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 8: Eliminar Mesa Electoral -->
+    <div x-show="deleteMesaModal" @click="deleteMesaModal = false" @keydown.escape.window="deleteMesaModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 space-y-4" @click.stop>
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-red-600">Eliminar Mesa Electoral</h3>
+                <button type="button" @click="deleteMesaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+            <p class="text-xs text-gray-600">¿Está seguro de eliminar la Mesa N° <strong class="font-bold text-gray-900" x-text="selectedMesa.numero_mesa"></strong> de este centro poblado?</p>
+            <form method="post" :action="'/mesas/' + selectedMesa.id + '/eliminar/'" class="space-y-3 text-xs">
+                {% csrf_token %}
+
+                <template x-if="selectedMesa.acta_pdf">
+                    <div class="flex items-center justify-between gap-2 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-sky-950 text-xs">
+                        <span class="font-bold truncate">📑 Acta de mesa a eliminar</span>
+                        <a :href="selectedMesa.acta_pdf" target="_blank" class="px-2.5 py-1 bg-sky-700 hover:bg-sky-800 text-white rounded font-bold shrink-0 shadow-2xs transition-colors">Ver PDF a eliminar</a>
+                    </div>
+                </template>
+
+                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
+                    <div>
+                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
+                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
+                        </label>
+                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
+                            * Motivo / Justificación de la Eliminación (Obligatorio)
+                        </label>
+                        <textarea name="motivo_eliminacion" x-model="motivoEliminacion" required rows="2" class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-white focus:ring-2 focus:ring-red-500 outline-none" placeholder="Especifique la razón de la baja para el registro de auditoría..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" @click="deleteMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
+                    <button type="submit"
+                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
+                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
+                        Sí, eliminar mesa
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>

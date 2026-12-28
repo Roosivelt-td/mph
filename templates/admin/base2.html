@@ -1,0 +1,189 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ title }} | Sistema Electoral{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'theme/css/app.css' %}">
+    <!-- RemixIcon for Cleopatra Style Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" rel="stylesheet">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <style>
+        [x-cloak] { display: none !important; }
+        button, input[type="submit"], input[type="button"], input[type="reset"], [role="button"], label[for] {
+            cursor: pointer !important;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col bg-slate-50 text-slate-800 antialiased font-sans" x-data="{ sidebarOpen: false }">
+
+    <!-- ======================================================== -->
+    <!-- TOP HEADER BAR (Idéntico a la imagen de Cleopatra) -->
+    <!-- ======================================================== -->
+    <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 relative z-30 shadow-2xs">
+        <!-- Left: Logo "Cleopatra" (ancho de la barra lateral) + Switch & Top Nav Links -->
+        <div class="flex items-center">
+            <div class="w-52 flex items-center justify-between pr-6 border-r border-slate-200">
+                <span class="text-xl font-black tracking-tight text-slate-900">Panel Electoral</span>
+                <button class="text-slate-400 hover:text-slate-600 transition-colors p-1" title="Cambiar vista">
+                    <i class="ri-arrow-left-right-line text-base"></i>
+                </button>
+            </div>
+
+            <nav class="hidden md:flex items-center space-x-6 text-sm font-medium text-slate-600 pl-8">
+                <a href="{% url 'dashboard_resumen' %}" class="hover:text-purple-600 transition-colors flex items-center gap-1.5"><i class="ri-home-4-line text-base"></i> Home</a>
+                <a href="#" class="hover:text-purple-600 transition-colors flex items-center gap-1.5"><i class="ri-stack-line text-base"></i> Components</a>
+                <a href="#" class="hover:text-purple-600 transition-colors flex items-center gap-1.5"><i class="ri-notification-3-line text-base"></i> Alerts</a>
+                <a href="#" class="hover:text-purple-600 transition-colors flex items-center gap-1.5"><i class="ri-mail-line text-base"></i> Email</a>
+            </nav>
+        </div>
+
+        <!-- Right: Search, Notifications, Apps, Theme, Profile Avatar -->
+        <div class="flex items-center space-x-5 text-slate-600">
+            <button class="hover:text-purple-600 transition-colors p-1.5" title="Buscar"><i class="ri-search-line text-lg"></i></button>
+            <button class="hover:text-purple-600 transition-colors p-1.5 relative" title="Notificaciones">
+                <i class="ri-notification-2-line text-lg"></i>
+                <span class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+            </button>
+            <button class="hover:text-purple-600 transition-colors p-1.5" title="Aplicaciones"><i class="ri-apps-2-line text-lg"></i></button>
+            <button class="hover:text-purple-600 transition-colors p-1.5" title="Personalizar tema"><i class="ri-palette-line text-lg"></i></button>
+
+            <div class="pl-2 border-l border-slate-200 flex items-center">
+                <div class="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-sm overflow-hidden ring-2 ring-slate-200">
+                    {% if user.is_authenticated %}{{ user.username|slice:":2"|upper }}{% else %}AD{% endif %}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Layout Container (Sidebar + Content) -->
+    <div class="flex-1 flex overflow-hidden">
+
+        <!-- ======================================================== -->
+        <!-- SIDEBAR (Idéntico a Cleopatra: Dashboards, Apps, Extra, UI) -->
+        <!-- ======================================================== -->
+        <aside class="w-64 bg-white border-r border-slate-200 flex flex-col justify-between hidden md:flex shrink-0 shadow-2xs overflow-y-auto">
+            <div class="p-6 space-y-6 text-sm">
+
+                <!-- DASHBOARDS -->
+                <div>
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-3">
+                        <span>Dashboards</span>
+                        <i class="ri-add-line cursor-pointer hover:text-slate-600"></i>
+                    </div>
+                    <a href="{% url 'dashboard_resumen' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all {% if request.resolver_match.url_name == 'dashboard_resumen' %}bg-purple-50 text-purple-700 shadow-xs font-semibold{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">
+                        <i class="ri-layout-grid-line text-lg mr-3 {% if request.resolver_match.url_name == 'dashboard_resumen' %}text-purple-600{% else %}text-slate-400{% endif %}"></i>
+                        <span class="truncate">Resumen General</span>
+                    </a>
+                </div>
+
+                <!-- APPS -->
+                <div>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">Apps</p>
+                    <div class="space-y-1">
+                        <a href="{% url 'distritos_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-map-pin-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Distritos</span>
+                        </a>
+                        <a href="{% url 'centros_poblados_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-building-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Centros poblados</span>
+                        </a>
+                        <a href="{% url 'procesos_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-calendar-event-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Elecciones y distritos</span>
+                        </a>
+                        <a href="{% url 'partidos_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-flag-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Partidos políticos</span>
+                        </a>
+                        <a href="{% url 'listas_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-team-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Integrantes de listas</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- EXTRA -->
+                <div>
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-3">
+                        <span>Extra</span>
+                        <i class="ri-add-line cursor-pointer hover:text-slate-600"></i>
+                    </div>
+                    <div class="space-y-1">
+                        <a href="{% url 'mesas_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-table-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Mesas electorales</span>
+                        </a>
+                        <a href="{% url 'actas_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-file-list-3-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Actas y resultados</span>
+                        </a>
+                        <a href="{% url 'consolidado_report' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-bar-chart-box-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Consolidado electoral</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- UI ELEMENTS -->
+                <div>
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-3">
+                        <span>UI Elements</span>
+                        <i class="ri-add-line cursor-pointer hover:text-slate-600"></i>
+                    </div>
+                    <div class="space-y-1">
+                        <a href="{% url 'auditoria_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-shield-check-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Auditoría del sistema</span>
+                        </a>
+                        <a href="{% url 'usuarios_list' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-user-settings-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Usuarios y permisos</span>
+                        </a>
+                        <a href="{% url 'perfil_usuario' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <i class="ri-user-line text-lg mr-3 text-slate-400"></i>
+                            <span class="truncate">Mi perfil de usuario</span>
+                        </a>
+                    </div>
+                </div>
+
+            </nav>
+            </div>
+
+            <!-- Logout / Bottom Profile -->
+            <div class="p-4 border-t border-slate-100">
+                {% if user.is_authenticated %}
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="w-full py-2.5 px-4 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-xl text-xs flex items-center justify-center space-x-2 transition-colors">
+                        <i class="ri-logout-box-r-line"></i>
+                        <span>Cerrar Sesión</span>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- Main Content Body -->
+        <div class="flex-1 flex flex-col min-w-0 overflow-y-auto bg-slate-50 p-8">
+            {% if messages %}
+            <div class="mb-6 space-y-2">
+                {% for message in messages %}
+                <div class="p-4 rounded-xl text-sm {% if message.tags == 'error' %}bg-red-50 text-red-800 border border-red-200{% elif message.tags == 'success' %}bg-green-50 text-green-800 border border-green-200{% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                    {{ message }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% block content %}
+            {{ content }}
+            {% endblock %}
+        </div>
+
+    </div>
+
+</body>
+</html>

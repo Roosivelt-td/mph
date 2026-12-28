@@ -55,7 +55,7 @@ class IntegranteListaForm(forms.ModelForm):
             'proceso': forms.Select(attrs={'class': 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'}),
             'partido': forms.Select(attrs={'class': 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'}),
             'nombres_apellidos': forms.TextInput(attrs={'class': 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'}),
-            'cargo': forms.TextInput(attrs={'class': 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'}),
+            'cargo': forms.Select(attrs={'class': 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'}),
         }
 
 class MesaElectoralForm(forms.ModelForm):

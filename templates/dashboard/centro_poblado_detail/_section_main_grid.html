@@ -1,0 +1,223 @@
+<!-- ========================================== -->
+<!-- SECCIÓN: GRILLA PRINCIPAL (PARTIDOS Y MESAS) -->
+<!-- ========================================== -->
+<!-- Grilla responsive de dos columnas: izquierda para listas/partidos políticos y derecha para mesas electorales y actas -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- COLUMNA IZQUIERDA: Listas y Partidos Políticos / Ganador de la elección -->
+    <div class="lg:col-span-6 space-y-6">
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
+            <!-- Cabecera de la sección de partidos -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-gray-900">Listas y Partidos Políticos</h2>
+                    <p class="text-xs text-gray-500">Cantidad de partidos políticos: <span class="font-bold text-gray-900">{{ partidos_resultados|length }}</span></p>
+                </div>
+                <!-- Botón para registrar nuevo partido político -->
+                <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700'" @click="if (!isBloqueado) { integrantesList = []; addPartidoModal = true; }" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors cursor-pointer">
+                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    <span>+ Agregar partido político</span>
+                </button>
+            </div>
+
+            <!-- Banner del Ganador Oficial / Mayoría Simple -->
+            {% if ganador %}
+            <div class="rounded-lg p-4 border {% if gano_menos_50 %}bg-amber-50 border-amber-300 text-amber-900{% else %}bg-emerald-50 border-emerald-300 text-emerald-900{% endif %} flex items-center justify-between shadow-xs">
+                <div class="space-y-1">
+                    <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded {% if gano_menos_50 %}bg-amber-200 text-amber-900{% else %}bg-emerald-200 text-emerald-900{% endif %}">
+                        {% if gano_menos_50 %}Ganador con < 50% (Mayoría simple / Segunda vuelta){% else %}Ganador Oficial de la Elección{% endif %}
+                    </span>
+                    <h3 class="text-base font-extrabold text-gray-900 mt-1">{{ ganador.partido.nombre }}</h3>
+                    <p class="text-xs font-medium">Votos: <strong class="underline">{{ ganador.votos }}</strong> ({{ ganador.porcentaje }}% del total válido)</p>
+                </div>
+                <div class="w-12 h-12 rounded-full bg-white border border-gray-200 flex items-center justify-center text-xl shadow-xs shrink-0">
+                    👑
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Grilla de tarjetas de resultados por cada partido político -->
+            <div class="space-y-3 pt-1">
+                {% for res in partidos_resultados %}
+                <div class="border border-gray-200 rounded-xl p-4 bg-gray-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-gray-50 transition-colors min-w-0">
+                    <!-- Información principal del partido (Logo, nombre, siglas y candidato a alcalde) -->
+                    <div class="flex items-start space-x-3.5 min-w-0 flex-1 w-full sm:w-auto">
+                        <!-- Logotipo o símbolo del partido político -->
+                        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-blue-600 text-white border flex items-center justify-center font-bold text-xs uppercase shadow-sm shrink-0 overflow-hidden">
+                            {% if res.partido.logo %}
+                            <img src="{{ res.partido.logo.url }}" class="w-full h-full object-contain bg-white">
+                            {% else %}
+                            {{ res.partido.siglas|default:"LOGO" }}
+                            {% endif %}
+                        </div>
+                        <!-- Datos de texto: Nombre, Siglas y Candidato a Alcalde -->
+                        <div class="space-y-1 pt-0.5 min-w-0 flex-1">
+                            <h4 class="text-sm font-bold text-gray-900 truncate">{{ res.partido.nombre }}</h4>
+                            <p class="text-xs text-gray-500">Siglas: <span class="font-medium text-gray-700">{{ res.partido.siglas|default:"--" }}</span></p>
+                            <p class="text-xs text-gray-700 pt-0.5"><strong class="text-gray-900">Candidato a Alcalde:</strong> <span class="text-blue-700 font-bold ml-1">{{ res.alcalde|default:"Por definir" }}</span></p>
+                        </div>
+                    </div>
+
+                    <!-- Estadísticas de votos y barra de progreso proporcional -->
+                    <div class="w-full sm:w-56 flex items-center justify-between sm:justify-end space-x-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-200/80">
+                        <div class="w-full sm:w-48 space-y-1.5">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-bold text-gray-900">{{ res.votos }} votos</span>
+                                <span class="font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full font-mono text-[11px]">{{ res.porcentaje }}%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden shadow-inner">
+                                <div class="bg-blue-600 h-3 rounded-full transition-all duration-500" style="width: {{ res.porcentaje_relativo }}%"></div>
+                            </div>
+                        </div>
+                        <!-- Menú desplegable de opciones para el partido (Ver info, Editar, Eliminar) -->
+                        <div class="relative" x-data="{ open: false }">
+                            <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-gray-200 hover:border-gray-300 transition-colors shadow-2xs cursor-pointer" title="Opciones">
+                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
+                            </button>
+                            <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                                <button type="button" @click="open = false; openViewPartido('{{ res.partido.id }}')" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium hover:bg-gray-50 text-gray-700 cursor-pointer">
+                                    <span>👁️</span><span>Ver info</span>
+                                </button>
+                                <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; openEditPartido('{{ res.partido.id }}'); }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                                    <span>✏️</span><span>Editar</span>
+                                </button>
+                                <button type="button" :disabled="isBloqueado {% if partidos_resultados|length <= 1 and mesas %} || true{% endif %}" @click="if(!isBloqueado {% if partidos_resultados|length <= 1 and mesas %} && false{% endif %}) { open = false; openDeletePartido('{{ res.partido.id }}'); }" :class="(isBloqueado {% if partidos_resultados|length <= 1 and mesas %} || true{% endif %}) ? 'opacity-40 cursor-not-allowed text-gray-300' : 'hover:bg-red-50 text-red-600'" title="{% if partidos_resultados|length <= 1 and mesas %}No se puede eliminar el último partido político mientras existan mesas registradas{% else %}Eliminar partido{% endif %}" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                                    <span>🗑️</span><span>Eliminar</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-xs text-center text-gray-500 py-4">No hay partidos políticos registrados.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- COLUMNA DERECHA: Mesas Electorales y Actas -->
+    <div class="lg:col-span-6 space-y-6">
+        <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4">
+            <!-- Cabecera de la sección de mesas -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-gray-900">Mesas Electorales y Actas</h2>
+                    <p class="text-xs text-gray-500">Cantidad de N° Mesas: <span class="font-bold text-gray-900">{{ mesas|length }}</span></p>
+                </div>
+                <!-- Botón Resumen General y Botón Agregar -->
+                <div class="flex items-center space-x-2">
+                    <button type="button" @click="viewTodasMesasModal = true" class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded text-xs font-bold flex items-center space-x-1 shadow-2xs transition-colors cursor-pointer" title="Ver resumen general de todas las mesas">
+                        <span>📊</span>
+                        <span class="hidden sm:inline">Ver Resumen</span>
+                    </button>
+                    <button type="button"
+                            :disabled="isBloqueado {% if not partidos %} || true{% endif %}"
+                            :class="(isBloqueado {% if not partidos %} || true{% endif %}) ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700'"
+                            @click="openAddMesa()"
+                            title="{% if not partidos %}Debe registrar al menos un partido político primero{% else %}Agregar mesa{% endif %}"
+                            class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors cursor-pointer">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <span>+ Agregar mesa</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Grilla responsive de tarjetas de mesas electorales (s:1, sm:2, m:2, l:2) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-4 min-w-0">
+                {% for mesa in mesas %}
+                <div class="border border-gray-200 rounded-xl p-4 bg-white shadow-xs space-y-3 hover:shadow-md transition-shadow min-w-0">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
+                        <div class="flex items-center space-x-2">
+                            <h3 class="text-sm font-extrabold text-gray-900">Mesa N° {{ mesa.numero_mesa }}</h3>
+                            <div class="flex items-center space-x-1 border-l pl-2 border-gray-200">
+                                <!-- Botón Ver Detalles (Modal de Votos) -->
+                                <button type="button" @click="openViewMesa('{{ mesa.id }}')" class="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-colors cursor-pointer shadow-2xs flex items-center justify-center" title="Ver detalles y desglose de votos de la mesa">
+                                    👁️
+                                </button>
+                                <!-- Menú de opciones de la mesa (Editar, Eliminar) -->
+                                <div class="relative" x-data="{ open: false }">
+                                    <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-gray-200 hover:border-gray-300 transition-colors shadow-2xs cursor-pointer" title="Opciones">
+                                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
+                                    </button>
+                                    <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                                        <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; openEditMesa('{{ mesa.id }}'); }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                                            <span>✏️</span><span>Editar mesa</span>
+                                        </button>
+                                        <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; openDeleteMesa({ id: '{{ mesa.id }}', numero_mesa: '{{ mesa.numero_mesa|escapejs }}', acta_pdf: '{% if mesa.acta_pdf_url %}{{ mesa.acta_pdf_url|escapejs }}{% endif %}' }); }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
+                                            <span>🗑️</span><span>Eliminar mesa</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="text-xs text-gray-500 font-medium">Electores: <strong class="text-gray-800 font-mono">{{ mesa.electores_habiles }}</strong></span>
+                    </div>
+
+                    <!-- Cuadro interior de desglose de votos de la mesa (2 columnas fijas) -->
+                    <div class="bg-slate-50/90 p-3 rounded-xl border border-slate-200/90 space-y-2.5 text-[11px]">
+                        <!-- Fila 1: Votos Válidos | Votos Blancos -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-white p-2.5 rounded-lg border border-emerald-200/90 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                <p class="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider">Votos Válidos</p>
+                                <p class="text-base font-black text-emerald-900 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_validos }}</p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-slate-200 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                <p class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Votos Blancos</p>
+                                <p class="text-base font-black text-slate-800 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_blancos }}</p>
+                            </div>
+                        </div>
+
+                        <!-- Fila 2: Votos Nulos | Impugnados -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-white p-2.5 rounded-lg border border-rose-200/90 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                <p class="text-[10px] font-extrabold text-rose-600 uppercase tracking-wider">Votos Nulos</p>
+                                <p class="text-base font-black text-rose-900 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_nulos }}</p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-amber-200/90 shadow-2xs flex sm:flex-col items-center justify-between sm:justify-center text-center">
+                                <p class="text-[10px] font-extrabold text-amber-600 uppercase tracking-wider">Impugnados</p>
+                                <p class="text-base font-black text-amber-900 sm:mt-0.5 font-mono tabular-nums">{{ mesa.votos_impugnados }}</p>
+                            </div>
+                        </div>
+
+                        <!-- Fila 3: Total de Votos en Mesa (Ancho completo) -->
+                        <div class="relative overflow-hidden bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-3 rounded-xl shadow-sm border border-blue-700/70 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                            <div class="flex items-center space-x-2.5 min-w-0">
+                                <div class="w-8 h-8 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0 text-sm shadow-inner">
+                                    📊
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-[10px] font-black uppercase tracking-wider text-blue-100 leading-tight">Total de Votos</p>
+                                    <p class="text-[10px] text-blue-200/90 font-medium truncate">{{ mesa.pct_votaron }}% participación</p>
+                                </div>
+                            </div>
+                            <div class="bg-white text-slate-900 px-3 py-1 rounded-lg shadow-xs border border-blue-200 flex items-center space-x-1 shrink-0">
+                                <span class="text-base font-black font-mono tabular-nums leading-none">{{ mesa.total_votos }}</span>
+                                <span class="text-[9px] font-bold text-slate-500 uppercase">votos</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Botón de verificación y estado del acta de mesa -->
+                    <div class="pt-2 flex flex-wrap justify-between items-center gap-2 text-xs">
+                        <span class="text-gray-500 font-medium">Acta de Mesa:</span>
+                        {% if mesa.acta_pdf_url %}
+                        <a href="{{ mesa.acta_pdf_url }}" target="_blank" class="inline-flex items-center text-xs bg-sky-600 hover:bg-sky-700 text-white px-2.5 py-1 rounded-lg font-semibold shadow-xs transition-colors">
+                            <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                            <span>Ver pdf</span>
+                        </a>
+                        {% else %}
+                        <span class="inline-flex items-center text-[11px] bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg font-semibold">
+                            ⚠️ Pendiente de PDF
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full py-4 text-center text-xs text-gray-500">
+                    No hay mesas electorales registradas para este centro poblado.
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,87 +1,139 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es" class="h-full bg-gray-50">
+<html lang="es" class="h-full bg-slate-50">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ title }} | Control Electoral 2026{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'theme/css/app.css' %}">
-    <script defer src="{% static 'theme/js/app.js' %}"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <style>
+        [x-cloak] { display: none !important; }
+        button, input[type="submit"], input[type="button"], input[type="reset"], [role="button"], label[for] {
+            cursor: pointer !important;
+        }
+    </style>
 </head>
-<body class="h-full flex" x-data="{ sidebarOpen: false }">
+<body class="h-full flex bg-slate-50 text-slate-800 antialiased" x-data="{ sidebarOpen: false }">
 
-    <!-- Sidebar -->
-    <aside class="w-64 bg-white border-r border-gray-200 flex flex-col justify-between hidden md:flex shrink-0">
-        <div>
+    <!-- Backdrop para Móvil -->
+    <div x-show="sidebarOpen" @click="sidebarOpen = false" x-cloak class="fixed inset-0 z-[9998] md:hidden bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+    <!-- Sidebar (Cleopatra Style con Iconos y Texto) -->
+    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col justify-between hidden md:flex shrink-0 shadow-xs">
+        <div class="overflow-y-auto overflow-x-hidden flex-1">
             <!-- Top Branding -->
-            <div class="h-16 flex items-center px-6 border-b border-gray-100">
-                <div class="flex items-center space-x-3">
-                    <div class="w-8 h-8 rounded bg-blue-600 flex items-center justify-center text-white font-bold">CE</div>
-                    <div>
-                        <h1 class="text-sm font-semibold text-gray-900 leading-tight">Control electoral</h1>
-                        <p class="text-xs text-gray-500">Panel de oficina</p>
+            <div class="h-16 flex items-center px-6 border-b border-slate-100 shrink-0">
+                <div class="flex items-center space-x-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-black text-sm shadow-md shrink-0">CE</div>
+                    <div class="min-w-0">
+                        <h1 class="text-sm font-bold text-slate-900 leading-tight truncate">Control Electoral</h1>
+                        <p class="text-xs text-slate-400 truncate">Panel Cleopatra 2026</p>
                     </div>
                 </div>
             </div>
 
-            <!-- Navigation Links -->
+            <!-- Navigation Links with Icons (Cleopatra & Admin Style) -->
             <nav class="p-4 space-y-6 text-sm">
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Espacio de trabajo</p>
-                    <a href="{% url 'admin:index' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md font-medium">Resumen</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Espacio de trabajo</p>
+                    <a href="{% url 'admin:index' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all {% if request.resolver_match.url_name == 'index' %}bg-purple-50 text-purple-700 shadow-xs font-semibold{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">
+                        <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+                        <span class="truncate">Resumen</span>
+                    </a>
                 </div>
 
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Territorio electoral</p>
-                    <a href="{% url 'admin:territorio_distrito_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Distritos</a>
-                    <a href="{% url 'admin:territorio_centropoblado_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Centros poblados</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Territorio electoral</p>
+                    <div class="space-y-1">
+                        <a href="{% url 'admin:territorio_distrito_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                            <span class="truncate">Distritos</span>
+                        </a>
+                        <a href="{% url 'admin:territorio_centropoblado_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                            <span class="truncate">Centros poblados</span>
+                        </a>
+                    </div>
                 </div>
 
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Procesos electorales</p>
-                    <a href="{% url 'admin:elecciones_procesoelectoral_changelist' %}" class="flex items-center px-3 py-2 bg-blue-50 text-blue-700 rounded-md font-medium border-l-4 border-blue-600">Elecciones y distritos</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Procesos electorales</p>
+                    <a href="{% url 'admin:elecciones_procesoelectoral_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all bg-purple-50 text-purple-700 shadow-xs font-semibold">
+                        <svg class="w-5 h-5 mr-3 text-purple-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        <span class="truncate">Elecciones y distritos</span>
+                    </a>
                 </div>
 
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Partidos</p>
-                    <a href="{% url 'admin:partidos_partidopolitico_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Partidos políticos</a>
-                    <a href="{% url 'admin:listas_integrantelista_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Integrantes de listas</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Partidos</p>
+                    <div class="space-y-1">
+                        <a href="{% url 'admin:partidos_partidopolitico_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"></path></svg>
+                            <span class="truncate">Partidos políticos</span>
+                        </a>
+                        <a href="{% url 'admin:listas_integrantelista_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                            <span class="truncate">Integrantes de listas</span>
+                        </a>
+                    </div>
                 </div>
 
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Mesas y actas</p>
-                    <a href="{% url 'admin:mesas_mesaelectoral_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Mesas electorales</a>
-                    <a href="{% url 'admin:actas_actaelectoral_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Actas y resultados</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Mesas y actas</p>
+                    <div class="space-y-1">
+                        <a href="{% url 'admin:mesas_mesaelectoral_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
+                            <span class="truncate">Mesas electorales</span>
+                        </a>
+                        <a href="{% url 'admin:actas_actaelectoral_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            <span class="truncate">Actas y resultados</span>
+                        </a>
+                    </div>
                 </div>
 
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Reportes</p>
-                    <a href="{% url 'admin:resultados_consolidadocentropoblado_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Consolidado electoral</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Reportes</p>
+                    <div class="space-y-1">
+                        <a href="{% url 'admin:resultados_consolidadocentropoblado_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                            <span class="truncate">Consolidado electoral</span>
+                        </a>
+                    </div>
                 </div>
 
                 <div>
-                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">Acceso</p>
-                    <a href="{% url 'admin:auth_user_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Usuarios</a>
-                    <a href="{% url 'admin:auth_group_changelist' %}" class="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-md">Grupos</a>
+                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">Acceso</p>
+                    <div class="space-y-1">
+                        <a href="{% url 'admin:auth_user_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                            <span class="truncate">Usuarios</span>
+                        </a>
+                        <a href="{% url 'admin:auth_group_changelist' %}" class="flex items-center px-3 py-2.5 rounded-xl font-medium transition-all text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                            <svg class="w-5 h-5 mr-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            <span class="truncate">Grupos</span>
+                        </a>
+                    </div>
                 </div>
             </nav>
         </div>
 
         <!-- User Profile Bottom -->
-        <div class="p-4 border-t border-gray-100 flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <div class="w-8 h-8 rounded-full bg-gray-900 text-white flex items-center justify-center font-bold text-xs">
+        <div class="p-4 border-t border-slate-100 flex items-center justify-between">
+            <div class="flex items-center space-x-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
                     {% if user.is_authenticated %}{{ user.username|slice:":2"|upper }}{% else %}AD{% endif %}
                 </div>
-                <div class="text-xs">
-                    <p class="font-medium text-gray-900">{% if user.is_authenticated %}{{ user.username }}{% else %}admin{% endif %}</p>
-                    <p class="text-gray-500 truncate w-32">{% if user.is_authenticated %}{{ user.email }}{% else %}admin@elecciones.gob.pe{% endif %}</p>
+                <div class="text-xs min-w-0">
+                    <p class="font-bold text-slate-900 truncate">{% if user.is_authenticated %}{{ user.username }}{% else %}admin{% endif %}</p>
+                    <p class="text-slate-400 truncate w-28">{% if user.is_authenticated %}{{ user.email }}{% else %}admin@elecciones.gob.pe{% endif %}</p>
                 </div>
             </div>
             {% if user.is_authenticated %}
             <form method="post" action="{% url 'admin:logout' %}">
                 {% csrf_token %}
-                <button type="submit" class="text-xs text-red-600 hover:text-red-800 font-medium">Salir</button>
+                <button type="submit" class="text-xs text-red-600 hover:text-red-800 font-medium p-1 rounded hover:bg-red-50">Salir</button>
             </form>
             {% endif %}
         </div>
@@ -90,12 +142,12 @@
     <!-- Main Content -->
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <!-- Top Navigation / Breadcrumb Bar -->
-        <header class="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8">
-            <div class="flex items-center space-x-2 text-sm text-gray-600">
-                <a href="{% url 'admin:index' %}" class="hover:text-gray-900">Inicio</a>
+        <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 shrink-0 relative shadow-2xs">
+            <div class="flex items-center space-x-2 text-sm text-slate-600">
+                <a href="{% url 'admin:index' %}" class="hover:text-slate-900">Inicio</a>
                 {% if title %}
-                <span class="text-gray-400">/</span>
-                <span class="font-semibold text-gray-900">{{ title }}</span>
+                <span class="text-slate-400">/</span>
+                <span class="font-semibold text-slate-900">{{ title }}</span>
                 {% endif %}
             </div>
             <div>
@@ -104,7 +156,7 @@
         </header>
 
         <!-- Content Body -->
-        <main class="flex-1 overflow-y-auto p-8 bg-gray-50">
+        <main class="flex-1 overflow-y-auto p-8 bg-slate-50">
             {% if messages %}
             <div class="mb-6 space-y-2">
                 {% for message in messages %}

@@ -1,0 +1,32 @@
+    <!-- MODAL: Notificación de Requisitos Faltantes antes de Bloquear / Terminar Proceso -->
+    <div x-show="showBloqueoErrorModal" @click="showBloqueoErrorModal = false" @keydown.escape.window="showBloqueoErrorModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 border-2 border-amber-300" @click.stop>
+            <div class="flex items-start justify-between border-b border-amber-100 pb-3">
+                <div class="flex items-center space-x-3">
+                    <span class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-xl shrink-0">⚠️</span>
+                    <div>
+                        <h3 class="text-base font-extrabold text-gray-900">Requisitos pendientes antes de finalizar</h3>
+                        <p class="text-xs text-gray-500">Complete los siguientes puntos para poder bloquear el contenido del centro poblado:</p>
+                    </div>
+                </div>
+                <button type="button" @click="showBloqueoErrorModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">&times;</button>
+            </div>
+
+            <div class="max-h-72 overflow-y-auto space-y-2 pr-1">
+                <template x-for="(err, idx) in bloqueoErrors" :key="idx">
+                    <div class="flex items-start space-x-2.5 p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-950">
+                        <span class="w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5" x-text="idx + 1"></span>
+                        <span class="font-semibold leading-relaxed" x-text="err"></span>
+                    </div>
+                </template>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600">
+                <strong class="text-slate-800">Recuerde:</strong> Debe registrar partidos políticos (con alcalde y 3 a 6 regidores), Padrón Electoral, Acta General Completa, y Mesas Electorales (con sus actas individuales y en orden correlativo 001, 002...).
+            </div>
+
+            <div class="pt-2 border-t flex justify-end">
+                <button type="button" @click="showBloqueoErrorModal = false" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors cursor-pointer">Entendido</button>
+            </div>
+        </div>
+    </div>

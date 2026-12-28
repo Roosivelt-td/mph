@@ -1,0 +1,966 @@
+{{ partidos_map|json_script:"partidos-data" }}
+{{ mesas_map|json_script:"mesas-data" }}
+<script>
+    /**
+     * =========================================================================
+     * MAPA DE DATOS INICIALES DESDE DJANGO
+     * =========================================================================
+     * PARTIDOS_MAP y MESAS_MAP: Diccionarios serializados en JSON desde views.py
+     * que contienen la información relacional de partidos, candidatos y mesas
+     * para alimentar dinámicamente los componentes y modales Alpine.js.
+     */
+    const PARTIDOS_MAP = JSON.parse(document.getElementById('partidos-data').textContent);
+    const MESAS_MAP = JSON.parse(document.getElementById('mesas-data').textContent);
+
+    window.centroPobladoData = function() {
+        return {
+            /**
+             * FUNCIÓN: init()
+             * COMUNICACIÓN: Se comunica con el iframe visor de PDF (PyMuPDF)
+             * en _modals_visores.html y selector.html para recibir eventos de
+             * selección o recorte de archivos PDF.
+             */
+            init() {
+                if (window.__centroPobladoPdfListener) {
+                    window.removeEventListener('message', window.__centroPobladoPdfListener);
+                }
+                window.__centroPobladoPdfListener = (event) => {
+                    if (event.origin !== window.location.origin) return;
+                    const data = event.data;
+                    if (!data || typeof data !== 'object') return;
+                    if (data.type === 'django-pdf-selected') {
+                        this.handlePdfSelected(data.dataUrl, data.filename || 'acta_recortada.pdf');
+                    } else if (data.type === 'close-pdf-iframe') {
+                        this.pdfSelectorIframeOpen = false;
+                    }
+                };
+                window.addEventListener('message', window.__centroPobladoPdfListener);
+            },
+
+            /**
+             * FUNCIÓN: openPdfSelector(action) / handlePdfSelected(dataUrl, filename)
+             * COMUNICACIÓN: Se comunican con _modals_mesas.html, _modals_acta_general.html
+             * y _modals_visores.html (selector.html) para gestionar la selección y recorte de PDFs.
+             */
+            openPdfSelector(action) {
+                this.activePdfAction = action || 'mesa_add';
+                this.pdfSelectorIframeOpen = true;
+            },
+            handlePdfSelected(dataUrl, filename) {
+                if (this.activePdfAction === 'mesa_add') {
+                    this.addActaPdfName = filename;
+                    this.addActaPdfFilename = filename;
+                    this.addActaPdfBase64 = dataUrl;
+                } else if (this.activePdfAction === 'mesa_edit') {
+                    this.editActaPdfName = filename;
+                    this.editActaPdfFilename = filename;
+                    this.editActaPdfBase64 = dataUrl;
+                } else if (this.activePdfAction === 'acta_completa') {
+                    this.actaCompletaPdfName = filename;
+                    this.actaCompletaPdfFilename = filename;
+                    this.actaCompletaPdfBase64 = dataUrl;
+                }
+                this.pdfSelectorIframeOpen = false;
+            },
+
+            /**
+             * FUNCIÓN: toggleBloqueo(event)
+             * COMUNICACIÓN: Se comunica con _section_barra_superior.html (interruptor)
+             * y _modals_alerta_bloqueo.html, enviando peticiones POST AJAX al backend
+             * en apps/elecciones/views.py (función centro_poblado_detail, acción 'action_toggle_bloqueo')
+             * para validar requisitos de cierre antes de finalizar el proceso.
+             */
+            toggleBloqueo(event) {
+                let targetState = event.target.checked;
+                this.isBloqueado = targetState;
+
+                if (!targetState) {
+                    this.executeToggle(false);
+                    return;
+                }
+
+                let formData = new FormData();
+                formData.append('action_toggle_bloqueo', '1');
+                formData.append('bloqueo_check_only', '1');
+                {% if proceso %}
+                formData.append('proceso_id', '{{ proceso.id }}');
+                {% endif %}
+                let csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(async res => {
+                    let text = await res.text();
+                    let data;
+                    try {
+                        data = JSON.parse(text);
+                    } catch (e) {
+                        data = { status: 'error', errors: ['Existen requisitos pendientes obligatorios antes de poder finalizar el proceso electoral.'] };
+                    }
+
+                    if (data.errors && data.errors.length > 0) {
+                        this.isBloqueado = false;
+                        if (this.$refs.bloqueoToggle) this.$refs.bloqueoToggle.checked = false;
+                        this.bloqueoErrors = data.errors;
+                        this.showBloqueoErrorModal = true;
+                    } else {
+                        this.executeToggle(true);
+                    }
+                }).catch(err => {
+                    this.isBloqueado = false;
+                    if (this.$refs.bloqueoToggle) this.$refs.bloqueoToggle.checked = false;
+                    this.bloqueoErrors = ['Error al verificar los requisitos del proceso.'];
+                    this.showBloqueoErrorModal = true;
+                });
+            },
+
+            /**
+             * FUNCIÓN: executeToggle(val)
+             * COMUNICACIÓN: Se comunica con _section_barra_superior.html y ejecuta
+             * la persistencia del estado de bloqueo en la base de datos a través
+             * del endpoint en apps/elecciones/views.py (centro_poblado_detail).
+             */
+            executeToggle(val) {
+                let formData = new FormData();
+                formData.append('action_toggle_bloqueo', '1');
+                formData.append('bloqueo', val ? 'true' : 'false');
+                {% if proceso %}
+                formData.append('proceso_id', '{{ proceso.id }}');
+                {% endif %}
+                let csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(async res => {
+                    let data = await res.json();
+                    if (res.ok && data.status === 'success') {
+                        this.isBloqueado = val;
+                        setTimeout(() => window.location.reload(), 300);
+                    }
+                }).catch(err => {});
+            },
+
+            /**
+             * FUNCIÓN: checkCompletionErrors()
+             * COMUNICACIÓN: Se comunica con _section_barra_superior.html (botón ⚠️)
+             * y _modals_alerta_bloqueo.html para obtener y mostrar en tiempo real
+             * los requisitos pendientes del centro poblado.
+             */
+            checkCompletionErrors() {
+                let formData = new FormData();
+                formData.append('action_toggle_bloqueo', '1');
+                formData.append('bloqueo_check_only', '1');
+                {% if proceso %}
+                formData.append('proceso_id', '{{ proceso.id }}');
+                {% endif %}
+                let csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(async res => {
+                    let text = await res.text();
+                    let data;
+                    try {
+                        data = JSON.parse(text);
+                    } catch (e) {
+                        data = { status: 'error', errors: ['Existen requisitos pendientes obligatorios antes de poder finalizar el proceso electoral.'] };
+                    }
+
+                    if (data.errors && data.errors.length > 0) {
+                        this.bloqueoErrors = data.errors;
+                        this.showBloqueoErrorModal = true;
+                    } else {
+                        this.bloqueoErrors = [];
+                        alert('¡Todos los requisitos están completos! Ya puede terminar el proceso electoral.');
+                    }
+                }).catch(err => {
+                    this.bloqueoErrors = ['Error al verificar los requisitos del proceso.'];
+                    this.showBloqueoErrorModal = true;
+                });
+            },
+
+            // ESTADO GENERAL Y BANDERAS DE BLOQUEO DEL CENTRO POBLADO
+            isBloqueado: {% if centro_bloqueado %}true{% else %}false{% endif %},
+            showBloqueoErrorModal: false,
+            bloqueoErrors: [],
+            partidosMap: PARTIDOS_MAP,
+            mesasMap: MESAS_MAP,
+            confirmEditWord: '',
+            motivoEdicion: '',
+            confirmDeleteWord: '',
+            motivoEliminacion: '',
+            registered: {% if padron_registrado %}true{% else %}false{% endif %},
+            registerModal: false,
+            editModal: false,
+            viewMesaModal: false,
+            viewTodasMesasModal: false,
+            validationErrorModal: false,
+            validationErrorMessage: '',
+            pdfFileName: '',
+            pdfPassword: '',
+            selectedMesaView: { numero_mesa: '', electores_habiles: 0, total_votos: 0, votos_validos: 0, votos_blancos: 0, votos_nulos: 0, votos_impugnados: 0, votos_partidos: {}, acta_pdf: '' },
+
+            // ESTADOS DE MODALES DE PARTIDOS Y CANDIDATOS (_modals_partidos.html)
+            addPartidoModal: false,
+            editPartidoModal: false,
+            deletePartidoModal: false,
+            viewPartidoModal: false,
+            newSubModal: false,
+            editSubModal: false,
+            integrantesList: [],
+            editIntegrantesList: [],
+            selectedPartido: { id: '', nombre: '', siglas: '' },
+            viewPartidoData: { id: '', nombre: '', siglas: '', alcalde: '', regidores: '', integrantes_json: [], expediente_pdf: '' },
+            candidateForm: { cargo: 'Candidato a Alcalde', apellido_paterno: '', apellido_materno: '', nombres: '', dni: '' },
+            editingCandidateIndex: -1,
+            expedienteFileName: '',
+            editExpedienteFileName: '',
+
+            // ESTADOS DE MODALES GENERALES Y DOCUMENTOS (_modals_documentos.html, _modals_mesas.html)
+            deletePadronModal: false,
+            confirmDeletePadronWord: '',
+            deleteActaCompletaModal: false,
+            addMesaModal: false,
+            editMesaModal: false,
+            deleteMesaModal: false,
+            addMesaNumero: '',
+            addMesaElectores: 300,
+            addMesaSubmitting: false,
+            editMesaSubmitting: false,
+            selectedMesa: { id: '', numero_mesa: '', electores_habiles: 0, votos_validos: 0, votos_blancos: 0, votos_nulos: 0, votos_impugnados: 0, acta_pdf: '' },
+            selectedMesaDelete: { id: '', numero_mesa: '' },
+            confirmDeleteActaWord: '',
+            actaCompletaModal: false,
+            actaCompletaFileName: '',
+            pdfSelectorIframeOpen: false,
+            imgResizeIframeOpen: false,
+            activePdfAction: 'mesa_add',
+            logoPreview: '',
+            editLogoPreview: '',
+
+            addActaPdfName: '',
+            addActaPdfFilename: '',
+            addActaPdfBase64: '',
+            editActaPdfName: '',
+            editActaPdfFilename: '',
+            editActaPdfBase64: '',
+            actaCompletaPdfName: '',
+            actaCompletaPdfFilename: '',
+            actaCompletaPdfBase64: '',
+
+            docModal: false,
+            editDocModal: false,
+            deleteDocModal: false,
+            selectedDoc: { id: '', nombre: '', tipo: 'OTRO', descripcion: '', url: '', is_pdf: false, is_viewable: false },
+
+            addMesaVotes: { blancos: 0, nulos: 0, impugnados: 0 },
+            addMesaPartyVotes: {
+                {% for p in partidos %}
+                '{{ p.id }}': 0,
+                {% endfor %}
+            },
+            selectedMesaPartyVotes: {},
+
+            /**
+             * FUNCIÓN: clearSelectedPdf(mode)
+             * COMUNICACIÓN: Se comunica con _modals_mesas.html y _modals_acta_general.html
+             * para limpiar la selección temporal de archivos PDF.
+             */
+            clearSelectedPdf(mode) {
+                if (mode === 'add') {
+                    this.addActaPdfName = '';
+                    this.addActaPdfFilename = '';
+                    this.addActaPdfBase64 = '';
+                    if (this.$refs.addActaFileInput) this.$refs.addActaFileInput.value = '';
+                } else if (mode === 'edit') {
+                    this.editActaPdfName = '';
+                    this.editActaPdfFilename = '';
+                    this.editActaPdfBase64 = '';
+                    if (this.$refs.editActaFileInput) this.$refs.editActaFileInput.value = '';
+                } else if (mode === 'acta_completa') {
+                    this.actaCompletaPdfName = '';
+                    this.actaCompletaPdfFilename = '';
+                    this.actaCompletaPdfBase64 = '';
+                    if (this.$refs.actaCompletaFileInput) this.$refs.actaCompletaFileInput.value = '';
+                }
+            },
+
+            /**
+             * COMPUTADOS DE ELECTORES (Hábiles y Votaron)
+             * COMUNICACIÓN: Se comunican con _section_top_header.html para mostrar
+             * en tiempo real la cantidad de electores en la tarjeta de Padrón Electoral.
+             */
+            get electoresHabiles() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.electores_habiles), 0);
+            },
+            get electoresVotaron() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.total_votos), 0);
+            },
+
+            /**
+             * FUNCIÓN: sanitizeNonNegativeInt(val)
+             * COMUNICACIÓN: Método de utilidad privado utilizado por _modals_mesas.html
+             * para asegurar que los valores numéricos de votos y electores sean enteros >= 0.
+             */
+            sanitizeNonNegativeInt(val) {
+                if (val === '' || val === null || val === undefined) return 0;
+                const cleaned = String(val).replace(/\D/g, '');
+                return cleaned === '' ? 0 : parseInt(cleaned, 10);
+            },
+
+            /**
+             * MÉTODOS COMPUTADOS DE RESUMEN GLOBAL: totalElectoresMesas(), totalVotosMesas(), etc.
+             * COMUNICACIÓN: Se comunican con _modals_resumen_mesas.html para mostrar
+             * los totales consolidados de todas las mesas del centro poblado.
+             */
+            totalElectoresMesas() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.electores_habiles), 0);
+            },
+            totalVotosMesas() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.total_votos), 0);
+            },
+            totalValidosMesas() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.votos_validos), 0);
+            },
+            totalBlancosMesas() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.votos_blancos), 0);
+            },
+            totalNulosMesas() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.votos_nulos), 0);
+            },
+            totalImpugnadosMesas() {
+                return Object.values(this.mesasMap || {}).reduce((sum, m) => sum + this.sanitizeNonNegativeInt(m.votos_impugnados), 0);
+            },
+
+            formatMesaInput(val) {
+                return String(val || '').replace(/\D/g, '');
+            },
+            normalizeMesaNumber(val) {
+                const cleaned = String(val || '').replace(/\D/g, '');
+                if (!cleaned) return '';
+                const n = parseInt(cleaned, 10);
+                if (isNaN(n) || n < 1) return '';
+                return String(n).padStart(3, '0');
+            },
+            isMesaDuplicate(numVal, excludeId = null) {
+                const norm = this.normalizeMesaNumber(numVal);
+                if (!norm) return false;
+                return Object.values(this.mesasMap || {}).some(m => {
+                    if (excludeId !== null && String(m.id) === String(excludeId)) return false;
+                    return this.normalizeMesaNumber(m.numero_mesa) === norm;
+                });
+            },
+            blockInvalidNumberKeys(e) {
+                if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
+                    e.preventDefault();
+                }
+            },
+
+            // PROPIEDADES COMPUTADAS DE MESA (Cálculo de válidos y totales en _modals_mesas.html)
+            get addMesaValidVotes() {
+                return Object.values(this.addMesaPartyVotes).reduce((sum, val) => sum + this.sanitizeNonNegativeInt(val), 0);
+            },
+            get addMesaTotalVotes() {
+                return this.addMesaValidVotes
+                    + this.sanitizeNonNegativeInt(this.addMesaVotes.blancos)
+                    + this.sanitizeNonNegativeInt(this.addMesaVotes.nulos)
+                    + this.sanitizeNonNegativeInt(this.addMesaVotes.impugnados);
+            },
+            get addMesaNumeroInvalid() {
+                const s = String(this.addMesaNumero || '').trim();
+                if (!s) return false;
+                return !/^\d+$/.test(s) || parseInt(s, 10) < 1;
+            },
+            get addMesaNumeroDuplicate() {
+                return this.isMesaDuplicate(this.addMesaNumero, null);
+            },
+            get addMesaExceedsElectores() {
+                const electores = this.sanitizeNonNegativeInt(this.addMesaElectores);
+                return electores > 0 && this.addMesaTotalVotes > electores;
+            },
+            get addMesaHasError() {
+                return this.addMesaNumeroInvalid || this.addMesaNumeroDuplicate || this.addMesaExceedsElectores;
+            },
+            get editMesaValidVotes() {
+                return Object.values(this.selectedMesaPartyVotes).reduce((sum, val) => sum + this.sanitizeNonNegativeInt(val), 0);
+            },
+            get editMesaTotalVotes() {
+                return this.editMesaValidVotes
+                    + this.sanitizeNonNegativeInt(this.selectedMesa.votos_blancos)
+                    + this.sanitizeNonNegativeInt(this.selectedMesa.votos_nulos)
+                    + this.sanitizeNonNegativeInt(this.selectedMesa.votos_impugnados);
+            },
+            get editMesaNumeroInvalid() {
+                const s = String(this.selectedMesa.numero_mesa || '').trim();
+                if (!s) return false;
+                return !/^\d+$/.test(s) || parseInt(s, 10) < 1;
+            },
+            get editMesaNumeroDuplicate() {
+                return this.isMesaDuplicate(this.selectedMesa.numero_mesa, this.selectedMesa.id);
+            },
+            get editMesaExceedsElectores() {
+                const electores = this.sanitizeNonNegativeInt(this.selectedMesa.electores_habiles);
+                return electores > 0 && this.editMesaTotalVotes > electores;
+            },
+            get editMesaHasError() {
+                return this.editMesaNumeroInvalid || this.editMesaNumeroDuplicate || this.editMesaExceedsElectores;
+            },
+
+            /**
+             * FUNCIÓN: openAddCandidateNew() / saveCandidateEdit()
+             * COMUNICACIÓN: Se comunican con _modals_partidos.html para gestionar
+             * la lista de candidatos e integrantes asociados al partido político en registro.
+             */
+            openAddCandidateNew() {
+                let defaultCargo = (this.integrantesList.length === 0) ? 'Candidato a Alcalde' : 'Regidor';
+                this.candidateForm = { cargo: defaultCargo, apellido_paterno: '', apellido_materno: '', nombres: '', dni: '' };
+                this.editingCandidateIndex = -1;
+                this.newSubModal = true;
+            },
+            openEditCandidateNew(index) {
+                this.editingCandidateIndex = index;
+                let item = this.integrantesList[index] || {};
+                this.candidateForm = {
+                    cargo: item.cargo || 'Regidor',
+                    apellido_paterno: item.apellido_paterno || '',
+                    apellido_materno: item.apellido_materno || '',
+                    nombres: item.nombres || '',
+                    dni: item.dni || ''
+                };
+                this.newSubModal = true;
+            },
+            saveCandidateNew() {
+                let apPat = (this.candidateForm.apellido_paterno || '').trim();
+                let apMat = (this.candidateForm.apellido_materno || '').trim();
+                let noms = (this.candidateForm.nombres || '').trim();
+                let dni = (this.candidateForm.dni || '').trim();
+                let cargo = (this.candidateForm.cargo || '').trim();
+
+                if (!apPat || !noms) {
+                    this.validationErrorMessage = 'Ingrese el Apellido Paterno y Nombres del integrante.';
+                    this.validationErrorModal = true;
+                    return;
+                }
+                if (dni) {
+                    let dupDni = this.integrantesList.some((item, idx) => idx !== this.editingCandidateIndex && (item.dni || '').trim() === dni);
+                    if (dupDni) {
+                        this.validationErrorMessage = `Error de validación: El DNI '${dni}' ya ha sido registrado para otro integrante de la lista.`;
+                        this.validationErrorModal = true;
+                        return;
+                    }
+                }
+                let dupCargo = this.integrantesList.some((item, idx) => idx !== this.editingCandidateIndex && (item.cargo || '').trim() === cargo);
+                if (dupCargo) {
+                    this.validationErrorMessage = `Error de validación: El tipo de cargo '${cargo}' ya está asignado a otro integrante. Solo puede haber un integrante por tipo de cargo.`;
+                    this.validationErrorModal = true;
+                    return;
+                }
+                let nameRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/;
+                if (!nameRegex.test(apPat) || (apMat && !nameRegex.test(apMat)) || !nameRegex.test(noms)) {
+                    this.validationErrorMessage = 'Error de validación: Los nombres y apellidos solo deben contener letras.';
+                    this.validationErrorModal = true;
+                    return;
+                }
+                if (dni && (!/^\d+$/.test(dni) || dni.length !== 8)) {
+                    this.validationErrorMessage = 'Error de validación: El DNI debe contener exactamente 8 dígitos numéricos.';
+                    this.validationErrorModal = true;
+                    return;
+                }
+
+                let fullNombre = (apPat + ' ' + apMat + ' ' + noms).trim();
+                let candidateObj = {
+                    cargo: this.candidateForm.cargo,
+                    apellido_paterno: apPat,
+                    apellido_materno: apMat,
+                    nombres: noms,
+                    nombres_apellidos: fullNombre,
+                    dni: dni
+                };
+
+                if (this.editingCandidateIndex >= 0) {
+                    this.integrantesList[this.editingCandidateIndex] = candidateObj;
+                } else {
+                    this.integrantesList.push(candidateObj);
+                }
+                this.newSubModal = false;
+            },
+            removeCandidateNew(index) {
+                this.integrantesList.splice(index, 1);
+            },
+
+            openAddCandidateEdit() {
+                let defaultCargo = (this.editIntegrantesList.length === 0) ? 'Candidato a Alcalde' : 'Regidor';
+                this.candidateForm = { cargo: defaultCargo, apellido_paterno: '', apellido_materno: '', nombres: '', dni: '' };
+                this.editingCandidateIndex = -1;
+                this.editSubModal = true;
+            },
+            openEditCandidateEdit(index) {
+                this.editingCandidateIndex = index;
+                let item = this.editIntegrantesList[index] || {};
+                this.candidateForm = {
+                    cargo: item.cargo || 'Regidor',
+                    apellido_paterno: item.apellido_paterno || '',
+                    apellido_materno: item.apellido_materno || '',
+                    nombres: item.nombres || '',
+                    dni: item.dni || ''
+                };
+                this.editSubModal = true;
+            },
+            saveCandidateEdit() {
+                let apPat = (this.candidateForm.apellido_paterno || '').trim();
+                let apMat = (this.candidateForm.apellido_materno || '').trim();
+                let noms = (this.candidateForm.nombres || '').trim();
+                let dni = (this.candidateForm.dni || '').trim();
+                let cargo = (this.candidateForm.cargo || '').trim();
+
+                if (!apPat || !noms) {
+                    this.validationErrorMessage = 'Ingrese el Apellido Paterno y Nombres del integrante.';
+                    this.validationErrorModal = true;
+                    return;
+                }
+                if (dni) {
+                    let dupDni = this.editIntegrantesList.some((item, idx) => idx !== this.editingCandidateIndex && (item.dni || '').trim() === dni);
+                    if (dupDni) {
+                        this.validationErrorMessage = `Error de validación: El DNI '${dni}' ya ha sido registrado para otro integrante de la lista.`;
+                        this.validationErrorModal = true;
+                        return;
+                    }
+                }
+                let nameRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/;
+                if (!nameRegex.test(apPat) || (apMat && !nameRegex.test(apMat)) || !nameRegex.test(noms)) {
+                    this.validationErrorMessage = 'Error de validación: Los nombres y apellidos solo deben contener letras.';
+                    this.validationErrorModal = true;
+                    return;
+                }
+                if (dni && (!/^\d+$/.test(dni) || dni.length !== 8)) {
+                    this.validationErrorMessage = 'Error de validación: El DNI debe contener exactamente 8 dígitos numéricos.';
+                    this.validationErrorModal = true;
+                    return;
+                }
+
+                let fullNombre = (apPat + ' ' + apMat + ' ' + noms).trim();
+                let candidateObj = {
+                    cargo: this.candidateForm.cargo,
+                    apellido_paterno: apPat,
+                    apellido_materno: apMat,
+                    nombres: noms,
+                    nombres_apellidos: fullNombre,
+                    dni: dni
+                };
+
+                if (this.editingCandidateIndex >= 0) {
+                    this.editIntegrantesList[this.editingCandidateIndex] = candidateObj;
+                } else {
+                    this.editIntegrantesList.push(candidateObj);
+                }
+                this.editSubModal = false;
+            },
+            removeCandidateEdit(index) {
+                this.editIntegrantesList.splice(index, 1);
+            },
+
+            /**
+             * FUNCIÓN: openEditDoc(docObj) / openDeleteDoc(docObj)
+             * COMUNICACIÓN: Se comunican con _section_documentos.html y _modals_documentos.html
+             * para abrir los modales de edición y eliminación de documentos adicionales.
+             */
+            openEditDoc(docObj) {
+                if (this.isBloqueado) return;
+                this.confirmEditWord = '';
+                this.motivoEdicion = '';
+                this.selectedDoc = {
+                    id: docObj.id || '',
+                    nombre: docObj.nombre || '',
+                    tipo: docObj.tipo || 'OTRO',
+                    descripcion: docObj.descripcion || '',
+                    url: docObj.url || '',
+                    is_pdf: docObj.is_pdf || false,
+                    is_viewable: docObj.is_viewable || false
+                };
+                this.editDocModal = true;
+            },
+
+            openDeleteDoc(docObj) {
+                if (this.isBloqueado) return;
+                this.confirmDeleteWord = '';
+                this.motivoEliminacion = '';
+                this.selectedDoc = {
+                    id: docObj.id || '',
+                    nombre: docObj.nombre || '',
+                    url: docObj.url || '',
+                    is_pdf: docObj.is_pdf || false,
+                    is_viewable: docObj.is_viewable || false
+                };
+                this.deleteDocModal = true;
+            },
+
+            /**
+             * FUNCIÓN: openViewDoc(name, url)
+             * COMUNICACIÓN: Se comunica con _modals_documentos.html y _modals_visores.html
+             * para abrir el visor modal de documentos adjuntos.
+             */
+            viewDocModal: false,
+            selectedDocView: { name: '', url: '', isImage: false, isPdf: false },
+            openViewDoc(name, url) {
+                let isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(url);
+                let isPdf = /\.pdf$/i.test(url);
+                this.selectedDocView = { name: name, url: url, isImage: isImg, isPdf: isPdf };
+                this.viewDocModal = true;
+            },
+
+            /**
+             * MÉTODOS CRUD DE PARTIDOS POLÍTICOS: openEditPartido, openViewPartido, openDeletePartido, submitPartidoForm, submitEditPartidoForm
+             * COMUNICACIÓN: Se comunican con _section_main_grid.html, _modals_partidos.html
+             * y los endpoints de views.py (partidos_list, partido_update).
+             */
+            openEditPartido(partidoId) {
+                if (this.isBloqueado) return;
+                this.confirmEditWord = '';
+                this.motivoEdicion = '';
+                let pData = this.partidosMap[partidoId] || {};
+                this.selectedPartido = {
+                    id: partidoId,
+                    nombre: pData.nombre || '',
+                    siglas: pData.siglas || '',
+                    logo: pData.logo || '',
+                    expediente_pdf: pData.expediente_pdf || ''
+                };
+                this.editIntegrantesList = Array.isArray(pData.integrantes_json) ? JSON.parse(JSON.stringify(pData.integrantes_json)) : [];
+                this.editPartidoModal = true;
+            },
+
+            openViewPartido(partidoId) {
+                let pData = this.partidosMap[partidoId] || {};
+                this.viewPartidoData = {
+                    id: partidoId,
+                    nombre: pData.nombre || '',
+                    siglas: pData.siglas || '',
+                    alcalde: pData.alcalde || '',
+                    regidores: pData.regidores || '',
+                    integrantes_json: pData.integrantes_json || [],
+                    expediente_pdf: pData.expediente_pdf || ''
+                };
+                this.viewPartidoModal = true;
+            },
+
+            openDeletePartido(partidoId) {
+                if (this.isBloqueado) return;
+                this.confirmEditWord = '';
+                this.motivoEliminacion = '';
+                let pData = this.partidosMap[partidoId] || {};
+                this.selectedPartido = {
+                    id: partidoId,
+                    nombre: pData.nombre || '',
+                    logo: pData.logo || '',
+                    expediente_pdf: pData.expediente_pdf || ''
+                };
+                this.deletePartidoModal = true;
+            },
+
+            submitPartidoForm(event) {
+                let form = event.target;
+                let inputJson = form.querySelector('[name=integrantes_json]');
+                if (inputJson) {
+                    inputJson.value = JSON.stringify(this.integrantesList);
+                }
+                let formData = new FormData(form);
+                let csrfToken = form.querySelector('[name=csrfmiddlewaretoken]') ? form.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(async res => {
+                    if (res.ok) {
+                        this.addPartidoModal = false;
+                        window.location.reload();
+                    } else {
+                        let errText = await res.text();
+                        alert('Error al registrar el partido político: ' + errText);
+                    }
+                }).catch(err => {
+                    alert('Error de red al registrar el partido político.');
+                });
+            },
+
+            submitEditPartidoForm(event) {
+                let form = event.target;
+                let inputJson = form.querySelector('[name=integrantes_json]');
+                if (inputJson) {
+                    inputJson.value = JSON.stringify(this.editIntegrantesList);
+                }
+                if (window.Alpine && window.Alpine.store('editSecurity')) {
+                    window.Alpine.store('editSecurity').startSession();
+                }
+                form.submit();
+            },
+
+            closeImgResizeModal() {
+                this.imgResizeIframeOpen = false;
+            },
+
+            /**
+             * MÉTODOS CRUD DE MESAS ELECTORALES: openAddMesa, openEditMesa, openDeleteMesa, openViewMesa
+             * COMUNICACIÓN: Se comunican con _section_main_grid.html, _modals_mesas.html,
+             * _modals_ver_mesa.html, _modals_resumen_mesas.html y los endpoints de views.py (mesa_create, mesa_update).
+             */
+            openAddMesa() {
+                if (this.isBloqueado) return;
+                {% if not partidos %}
+                alert('No se puede registrar una mesa electoral porque no hay partidos políticos registrados para este centro poblado. Registre al menos un partido político primero.');
+                return;
+                {% endif %}
+                this.addMesaNumero = '';
+                this.addMesaVotes = { blancos: 0, nulos: 0, impugnados: 0 };
+                this.addMesaElectores = 300;
+                this.addMesaSubmitting = false;
+                this.addMesaPartyVotes = {
+                    {% for p in partidos %}
+                    '{{ p.id }}': 0,
+                    {% endfor %}
+                };
+                this.clearSelectedPdf('add');
+                this.addMesaModal = true;
+            },
+
+            openEditMesa(mesaArg) {
+                if (this.isBloqueado) return;
+                let mesaId = (typeof mesaArg === 'object' && mesaArg !== null) ? mesaArg.id : mesaArg;
+                const mapData = this.mesasMap[String(mesaId)] || {};
+                let mesaObj = (typeof mesaArg === 'object' && mesaArg !== null) ? mesaArg : mapData;
+                this.confirmEditWord = '';
+                this.motivoEdicion = '';
+                this.editMesaSubmitting = false;
+                this.clearSelectedPdf('edit');
+                this.selectedMesa = {
+                    ...mapData,
+                    ...mesaObj,
+                    id: mesaId || mapData.id,
+                    numero_mesa: String(mesaObj.numero_mesa || mapData.numero_mesa || ''),
+                    electores_habiles: this.sanitizeNonNegativeInt(mesaObj.electores_habiles ?? mapData.electores_habiles ?? 300),
+                    votos_blancos: this.sanitizeNonNegativeInt(mesaObj.votos_blancos ?? mapData.votos_blancos ?? 0),
+                    votos_nulos: this.sanitizeNonNegativeInt(mesaObj.votos_nulos ?? mapData.votos_nulos ?? 0),
+                    votos_impugnados: this.sanitizeNonNegativeInt(mesaObj.votos_impugnados ?? mapData.votos_impugnados ?? 0),
+                    acta_pdf: mesaObj.acta_pdf || mapData.acta_pdf || '',
+                };
+                let vpRaw = mapData.votos_partidos || (typeof mesaArg === 'object' ? mesaArg.votos_partidos : {}) || {};
+                let vp = {};
+                try {
+                    vp = typeof vpRaw === 'string' ? JSON.parse(vpRaw) : (vpRaw || {});
+                } catch(e) {
+                    vp = {};
+                }
+                this.selectedMesaPartyVotes = {
+                    {% for p in partidos %}
+                    '{{ p.id }}': this.sanitizeNonNegativeInt(vp['{{ p.id }}'] !== undefined ? vp['{{ p.id }}'] : (vp[String({{ p.id }})] !== undefined ? vp[String({{ p.id }})] : 0)),
+                    {% endfor %}
+                };
+                this.editMesaModal = true;
+            },
+
+            /**
+             * FUNCIÓN: openViewMesa(mesaArg)
+             * COMUNICACIÓN: Se comunica con _section_main_grid.html (botón ojo 👁️)
+             * y _modals_ver_mesa.html para cargar y mostrar los detalles consolidados
+             * de votos por partido y tipo de voto de una mesa específica.
+             */
+            openViewMesa(mesaArg) {
+                let mesaId = (typeof mesaArg === 'object' && mesaArg !== null) ? mesaArg.id : mesaArg;
+                const mapData = this.mesasMap[String(mesaId)] || {};
+                let vpRaw = mapData.votos_partidos || (typeof mesaArg === 'object' ? mesaArg.votos_partidos : {}) || {};
+                let vp = {};
+                try {
+                    vp = typeof vpRaw === 'string' ? JSON.parse(vpRaw) : (vpRaw || {});
+                } catch(e) {
+                    vp = {};
+                }
+
+                let validos = Object.values(vp).reduce((sum, v) => sum + this.sanitizeNonNegativeInt(v), 0);
+                if (validos === 0 && mapData.votos_validos !== undefined) {
+                    validos = this.sanitizeNonNegativeInt(mapData.votos_validos);
+                } else if (validos === 0 && typeof mesaArg === 'object' && mesaArg.votos_validos !== undefined) {
+                    validos = this.sanitizeNonNegativeInt(mesaArg.votos_validos);
+                }
+
+                let blancos = this.sanitizeNonNegativeInt(mapData.votos_blancos ?? (typeof mesaArg === 'object' ? mesaArg.votos_blancos : 0));
+                let nulos = this.sanitizeNonNegativeInt(mapData.votos_nulos ?? (typeof mesaArg === 'object' ? mesaArg.votos_nulos : 0));
+                let impugnados = this.sanitizeNonNegativeInt(mapData.votos_impugnados ?? (typeof mesaArg === 'object' ? mesaArg.votos_impugnados : 0));
+                let totalVotos = validos + blancos + nulos + impugnados;
+                if (totalVotos === 0) {
+                    totalVotos = this.sanitizeNonNegativeInt(mapData.total_votos ?? (typeof mesaArg === 'object' ? mesaArg.total_votos : 0));
+                }
+
+                this.selectedMesaView = {
+                    numero_mesa: String(mapData.numero_mesa || (typeof mesaArg === 'object' ? mesaArg.numero_mesa : '') || ''),
+                    electores_habiles: this.sanitizeNonNegativeInt(mapData.electores_habiles ?? (typeof mesaArg === 'object' ? mesaArg.electores_habiles : 0)),
+                    votos_validos: validos,
+                    votos_blancos: blancos,
+                    votos_nulos: nulos,
+                    votos_impugnados: impugnados,
+                    total_votos: totalVotos,
+                    votos_partidos: vp,
+                    acta_pdf: mapData.acta_pdf || (typeof mesaArg === 'object' ? mesaArg.acta_pdf : '') || ''
+                };
+                this.viewMesaModal = true;
+            },
+
+            openDeleteMesa(mesaObj) {
+                if (this.isBloqueado) return;
+                this.confirmDeleteWord = '';
+                this.motivoEliminacion = '';
+                const mapData = this.mesasMap[String(mesaObj.id)] || {};
+                this.selectedMesa = {
+                    ...mapData,
+                    ...mesaObj,
+                    acta_pdf: mesaObj.acta_pdf || mapData.acta_pdf || '',
+                };
+                this.deleteMesaModal = true;
+            },
+
+            validateMesaSubmit(event, mode) {
+                const isEdit = mode === 'edit';
+                const rawNum = isEdit ? this.selectedMesa.numero_mesa : this.addMesaNumero;
+                const normNum = this.normalizeMesaNumber(rawNum);
+                if (!normNum) {
+                    this.validationErrorMessage = 'Error de validación: El número de mesa debe ser un número entero mayor a 0 (ej. 001, 002, 003).';
+                    this.validationErrorModal = true;
+                    return false;
+                }
+                const excludeId = isEdit ? this.selectedMesa.id : null;
+                if (this.isMesaDuplicate(normNum, excludeId)) {
+                    this.validationErrorMessage = `Error de validación: La Mesa N° ${normNum} ya se encuentra registrada en este centro poblado y proceso.`;
+                    this.validationErrorModal = true;
+                    return false;
+                }
+                if (isEdit) {
+                    this.selectedMesa.numero_mesa = normNum;
+                    this.selectedMesa.electores_habiles = this.sanitizeNonNegativeInt(this.selectedMesa.electores_habiles);
+                    this.selectedMesa.votos_blancos = this.sanitizeNonNegativeInt(this.selectedMesa.votos_blancos);
+                    this.selectedMesa.votos_nulos = this.sanitizeNonNegativeInt(this.selectedMesa.votos_nulos);
+                    this.selectedMesa.votos_impugnados = this.sanitizeNonNegativeInt(this.selectedMesa.votos_impugnados);
+                    Object.keys(this.selectedMesaPartyVotes).forEach(k => {
+                        this.selectedMesaPartyVotes[k] = this.sanitizeNonNegativeInt(this.selectedMesaPartyVotes[k]);
+                    });
+                    if (this.editMesaExceedsElectores) {
+                        this.validationErrorMessage = `Error de validación: La suma total de votos (${this.editMesaTotalVotes}) supera a los Electores Hábiles en Mesa (${this.selectedMesa.electores_habiles}).`;
+                        this.validationErrorModal = true;
+                        return false;
+                    }
+                    this.editMesaSubmitting = true;
+                } else {
+                    this.addMesaNumero = normNum;
+                    this.addMesaElectores = this.sanitizeNonNegativeInt(this.addMesaElectores);
+                    this.addMesaVotes.blancos = this.sanitizeNonNegativeInt(this.addMesaVotes.blancos);
+                    this.addMesaVotes.nulos = this.sanitizeNonNegativeInt(this.addMesaVotes.nulos);
+                    this.addMesaVotes.impugnados = this.sanitizeNonNegativeInt(this.addMesaVotes.impugnados);
+                    Object.keys(this.addMesaPartyVotes).forEach(k => {
+                        this.addMesaPartyVotes[k] = this.sanitizeNonNegativeInt(this.addMesaPartyVotes[k]);
+                    });
+                    if (this.addMesaExceedsElectores) {
+                        this.validationErrorMessage = `Error de validación: La suma total de votos (${this.addMesaTotalVotes}) supera a los Electores Hábiles en Mesa (${this.addMesaElectores}).`;
+                        this.validationErrorModal = true;
+                        return false;
+                    }
+                    this.addMesaSubmitting = true;
+                }
+                const numInput = event.target.querySelector('[name=numero_mesa]');
+                if (numInput) numInput.value = normNum;
+                return true;
+            },
+
+            submitPartidoForm(event) {
+                let form = event.target;
+                let inputJson = form.querySelector('[name=integrantes_json]');
+                if (inputJson) {
+                    inputJson.value = JSON.stringify(this.integrantesList);
+                }
+                let formData = new FormData(form);
+                let csrfToken = form.querySelector('[name=csrfmiddlewaretoken]') ? form.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(async res => {
+                    if (res.ok) {
+                        this.addPartidoModal = false;
+                        window.location.reload();
+                    } else {
+                        let errText = await res.text();
+                        alert('Error al registrar el partido político: ' + errText);
+                    }
+                }).catch(err => {
+                    alert('Error de red al registrar el partido político.');
+                });
+            },
+
+            submitEditPartidoForm(event) {
+                event.preventDefault();
+                let form = event.target;
+                let inputJson = form.querySelector('[name=integrantes_json]');
+                if (inputJson) {
+                    inputJson.value = JSON.stringify(this.editIntegrantesList);
+                }
+                if (window.Alpine && window.Alpine.store('editSecurity')) {
+                    window.Alpine.store('editSecurity').startSession();
+                }
+                let formData = new FormData(form);
+                let csrfToken = form.querySelector('[name=csrfmiddlewaretoken]') ? form.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(async res => {
+                    if (res.ok) {
+                        this.editPartidoModal = false;
+                        window.location.reload();
+                    } else {
+                        let errText = await res.text();
+                        let errorMsg = 'Error al actualizar el partido político.';
+                        try {
+                            let errJson = JSON.parse(errText);
+                            errorMsg = errJson.message || errorMsg;
+                        } catch(e) {
+                            const parser = new DOMParser();
+                            const doc = parser.parseFromString(errText, 'text/html');
+                            const alertMsg = doc.querySelector('.alert-error, .errornote, .messages, .alert, li, p');
+                            if (alertMsg) {
+                                errorMsg = alertMsg.textContent.trim();
+                            }
+                        }
+                        this.validationErrorMessage = errorMsg;
+                        this.validationErrorModal = true;
+                    }
+                }).catch(err => {
+                    this.validationErrorMessage = 'Error de red al actualizar el partido político.';
+                    this.validationErrorModal = true;
+                });
+            },
+        };
+    };
+</script>

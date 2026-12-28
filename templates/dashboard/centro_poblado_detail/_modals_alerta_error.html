@@ -1,0 +1,13 @@
+    <!-- MODAL: Alerta de Error de Validación -->
+    <div x-show="validationErrorModal" @click="validationErrorModal = false" @keydown.escape.window="validationErrorModal = false" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border-2 border-red-300" @click.stop>
+            <div class="flex items-center space-x-3 border-b pb-3">
+                <span class="text-2xl">⚠️</span>
+                <h3 class="text-base font-extrabold text-red-700">Error de Validación Electoral</h3>
+            </div>
+            <p class="text-xs text-gray-800 font-medium leading-relaxed" x-text="validationErrorMessage"></p>
+            <div class="pt-3 border-t flex justify-end">
+                <button type="button" @click="validationErrorModal = false" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-xs transition-colors">Entendido</button>
+            </div>
+        </div>
+    </div>

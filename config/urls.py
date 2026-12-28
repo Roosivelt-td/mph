@@ -9,16 +9,24 @@ urlpatterns = [
     path('admin/<path:subpath>/', RedirectView.as_view(url='/', permanent=False)),
 
     path('', views.dashboard_resumen, name='dashboard_resumen'),
-    path('login/', views.login_view, name='login'),
+    path('login/', views.login_user if hasattr(views, 'login_user') else views.login_view, name='login'),
     path('logout/', views.custom_logout, name='logout'),
+    path('prueba/', views.prueba_view, name='prueba'),
+    path('pruebas/', views.prueba_view, name='pruebas'),
 
     # Procesos
     path('procesos/', views.procesos_list, name='procesos_list'),
-    path('procesos/<slug:pk>/detalle/', views.proceso_detail, name='proceso_detail'),
+    path('procesos/<slug:pk>/', views.proceso_detail, name='proceso_detail'),
     path('procesos/<slug:pk>/distritos/asignar/', views.proceso_distritos_assign, name='proceso_distritos_assign'),
+<<<<<<< HEAD
     path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/', views.distrito_centros_list, name='distrito_centros_list'),
     path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/asignar/', views.proceso_centros_assign, name='proceso_centros_assign'),
     path('procesos/<slug:proceso_pk>/distrito/<slug:distrito_pk>/centros-poblados/<slug:pk>/', views.centro_poblado_detail, name='proceso_distrito_centro_detail'),
+=======
+    path('procesos/<slug:proceso_pk>/<slug:distrito_pk>/centros-poblados/', views.distrito_centros_list, name='distrito_centros_list'),
+    path('procesos/<slug:proceso_pk>/<slug:distrito_pk>/centros-poblados/asignar/', views.proceso_centros_assign, name='proceso_centros_assign'),
+    path('procesos/<slug:proceso_pk>/<slug:distrito_pk>/centros-poblados/<slug:pk>/', views.centro_poblado_detail, name='proceso_distrito_centro_detail'),
+>>>>>>> 6109ad6 (actualizacion)
     path('procesos/<slug:proceso_pk>/centros-poblados/<slug:pk>/', views.centro_poblado_detail, name='proceso_centro_detail'),
     path('procesos/<slug:pk>/editar/', views.proceso_update, name='proceso_update'),
     path('procesos/<slug:pk>/eliminar/', views.proceso_delete, name='proceso_delete'),
@@ -63,7 +71,9 @@ urlpatterns = [
 
     # Consolidado y Auditoría
     path('reportes/consolidado/', views.consolidado_report, name='consolidado_report'),
+    path('reportes/consolidado/imprimir/', views.consolidado_report_print, name='consolidado_report_print'),
     path('reportes/consolidado/<slug:pk>/detalle/', views.consolidado_detail_report, name='consolidado_detail_report'),
+    path('reportes/consolidado/<slug:pk>/detalle/imprimir/', views.consolidado_detail_print, name='consolidado_detail_print'),
     path('reportes/consolidado/<slug:consolidado_id>/declarar-ganador/', views.declarar_ganador_oficial, name='declarar_ganador_oficial'),
     path('reportes/consolidado/<slug:pk>/editar/', views.consolidado_update, name='consolidado_update'),
     path('reportes/consolidado/<slug:pk>/eliminar/', views.consolidado_delete, name='consolidado_delete'),
@@ -79,7 +89,6 @@ urlpatterns = [
 
     # Proceso de pdf y resoluciones
     path('pdf-selector/', include('apps.pdf_selector.urls')),
-    path('accounts/', include('allauth.urls')),
     path('', include('apps.plantillas.resoluciones.urls')),
 ]
 

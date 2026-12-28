@@ -22,9 +22,15 @@
             </div>
         </div>
 
+        {% if request.user.is_superuser %}
         <a href="{% url 'usuarios_list' %}" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold transition-colors shrink-0">
             &larr; Volver a Usuarios
         </a>
+        {% else %}
+        <a href="{% url 'dashboard_resumen' %}" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold transition-colors shrink-0">
+            &larr; Volver al Inicio
+        </a>
+        {% endif %}
     </div>
 
     <!-- Main Grid (6/12 and 6/12) -->

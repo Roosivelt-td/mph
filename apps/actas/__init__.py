@@ -1,1 +1,1 @@
-# apps/actas/__init__.py
+default_app_config = 'apps.actas.apps.ActasConfig'

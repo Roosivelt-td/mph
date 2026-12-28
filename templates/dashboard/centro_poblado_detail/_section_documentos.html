@@ -1,0 +1,133 @@
+<!-- ========================================== -->
+<!-- SECCIÓN: REGISTRO DE DOCUMENTOS Y ARCHIVOS -->
+<!-- ========================================== -->
+<!-- Sección inferior de ancho completo (100% width) para listar documentos adicionales (Word, Excel, PDF, etc.) con grilla responsiva (s:1, sm:2, m:3, l:4) -->
+<div class="bg-white border border-gray-200 rounded-xl p-5 shadow-xs space-y-4 w-full">
+    <!-- Cabecera de la sección de documentos -->
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 gap-2">
+        <div>
+            <h3 class="text-sm font-extrabold text-gray-900">Registros de Documentos y Archivos (Excel, Word, PDF, etc.)</h3>
+            <p class="text-xs text-gray-500">Documentos adicionales o archivos adjuntos (Word, Excel, PDF, etc.) almacenados en el almacenamiento oficial.</p>
+        </div>
+        <div class="flex items-center space-x-2">
+            <span class="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-bold font-mono">{{ documentos_registrados|length }} archivos</span>
+            <!-- Botón para agregar nuevo documento -->
+            <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'" @click="docModal = true" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors cursor-pointer">
+                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                <span>+ Agregar documento</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Grilla de tarjetas de documentos registrados (4 columnas garantizadas en laptop/desktop) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-4 gap-3 max-h-[480px] overflow-y-auto pr-1 min-w-0">
+        {% for doc in documentos_registrados %}
+        <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-3 relative group min-w-0 w-full">
+            <div class="space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center space-x-3 min-w-0">
+                        <!-- Icono o miniatura del archivo según su formato (Imagen, PDF, Excel, Word, etc.) -->
+                        <div class="w-16 h-16 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0 text-2xl shadow-2xs">
+                            {% if '.jpg' in doc.archivo.name|lower or '.jpeg' in doc.archivo.name|lower or '.png' in doc.archivo.name|lower or '.webp' in doc.archivo.name|lower or '.gif' in doc.archivo.name|lower %}
+                            <img src="{{ doc.archivo.url }}" class="w-full h-full object-cover">
+                            {% elif '.pdf' in doc.archivo.name|lower %}
+                            <span class="text-red-600 font-extrabold text-2xl" title="PDF">📄</span>
+                            {% elif '.xls' in doc.archivo.name|lower or '.xlsx' in doc.archivo.name|lower or '.csv' in doc.archivo.name|lower %}
+                            <span class="text-emerald-600 font-extrabold text-2xl" title="Excel">📊</span>
+                            {% elif '.doc' in doc.archivo.name|lower or '.docx' in doc.archivo.name|lower %}
+                            <span class="text-blue-600 font-extrabold text-2xl" title="Word">📝</span>
+                            {% elif '.ppt' in doc.archivo.name|lower or '.pptx' in doc.archivo.name|lower %}
+                            <span class="text-orange-600 font-extrabold text-2xl" title="PowerPoint">📊</span>
+                            {% elif '.mp4' in doc.archivo.name|lower or '.avi' in doc.archivo.name|lower or '.mov' in doc.archivo.name|lower or '.mkv' in doc.archivo.name|lower %}
+                            <span class="text-purple-600 font-extrabold text-2xl" title="Video">🎬</span>
+                            {% else %}
+                            <span class="text-gray-500 font-extrabold text-2xl" title="Otro">📁</span>
+                            {% endif %}
+                        </div>
+                        <div class="min-w-0">
+                            <p class="font-bold text-gray-900 text-xs truncate" title="{{ doc.nombre }}">{{ doc.nombre }}</p>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-slate-100 text-slate-700 uppercase">{{ doc.get_tipo_display }}</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- Descripción u observaciones del documento -->
+                {% if doc.descripcion %}
+                <p class="text-[11px] text-gray-600 line-clamp-2 bg-gray-50/70 p-2 rounded-lg border border-gray-100">
+                    <span class="font-semibold text-gray-700">Desc:</span> {{ doc.descripcion }}
+                </p>
+                {% else %}
+                <p class="text-[10px] text-gray-400 italic">Sin descripción registrada.</p>
+                {% endif %}
+                <p class="text-[9px] text-gray-400 font-mono">Subido: {{ doc.fecha_creacion|date:"d/m/Y H:i" }}</p>
+            </div>
+
+            <!-- Botones de acción del documento (Ver archivo solo para PDF/imagen; Editar y Eliminar para otros) -->
+            <div class="flex items-center justify-between pt-2 border-t border-gray-100 gap-1.5">
+                {% if doc.archivo %}
+                    {% with fname=doc.archivo.name|lower %}
+                    {% if fname|slice:"-4:" == ".pdf" or fname|slice:"-4:" == ".jpg" or fname|slice:"-5:" == ".jpeg" or fname|slice:"-4:" == ".png" or fname|slice:"-5:" == ".webp" or fname|slice:"-4:" == ".gif" %}
+                    <button type="button" @click="openViewDoc('{{ doc.nombre|escapejs }}', '{{ doc.archivo.url|escapejs }}')" class="flex-1 py-1 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[11px] flex items-center justify-center space-x-1 shadow-2xs transition-colors cursor-pointer">
+                        <span>Ver archivo</span>
+                    </button>
+                    <button type="button"
+                            :disabled="isBloqueado"
+                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-700 hover:text-blue-600 hover:bg-blue-50'"
+                            @click="openEditDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', tipo: '{{ doc.tipo }}', descripcion: '{{ doc.descripcion|default:''|escapejs }}', url: '{{ doc.archivo.url|escapejs }}', is_pdf: {% if fname|slice:'-4:' == '.pdf' %}true{% else %}false{% endif %}, is_viewable: true })"
+                            title="Editar documento"
+                            class="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-bold text-[11px] transition-colors cursor-pointer">
+                        ✏️
+                    </button>
+                    <button type="button"
+                            :disabled="isBloqueado"
+                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-red-600 hover:text-red-800 hover:bg-red-50'"
+                            @click="openDeleteDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', url: '{{ doc.archivo.url|escapejs }}', is_pdf: {% if fname|slice:'-4:' == '.pdf' %}true{% else %}false{% endif %}, is_viewable: true })"
+                            title="Eliminar documento"
+                            class="px-2 py-1 bg-red-50 border border-red-200 rounded-lg font-bold text-[11px] transition-colors cursor-pointer">
+                        🗑️
+                    </button>
+                    {% else %}
+                    <button type="button"
+                            :disabled="isBloqueado"
+                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-700 hover:text-blue-600 hover:bg-blue-50'"
+                            @click="openEditDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', tipo: '{{ doc.tipo }}', descripcion: '{{ doc.descripcion|default:''|escapejs }}', url: '', is_pdf: false, is_viewable: false })"
+                            title="Editar documento"
+                            class="flex-1 px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-bold text-[11px] flex items-center justify-center space-x-1 transition-colors cursor-pointer">
+                        <span>✏️</span><span>Editar</span>
+                    </button>
+                    <button type="button"
+                            :disabled="isBloqueado"
+                            :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-red-600 hover:text-red-800 hover:bg-red-50'"
+                            @click="openDeleteDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', url: '', is_pdf: false, is_viewable: false })"
+                            title="Eliminar documento"
+                            class="flex-1 px-2 py-1 bg-red-50 border border-red-200 rounded-lg font-bold text-[11px] flex items-center justify-center space-x-1 transition-colors cursor-pointer">
+                        <span>🗑️</span><span>Eliminar</span>
+                    </button>
+                    {% endif %}
+                    {% endwith %}
+                {% else %}
+                <button type="button"
+                        :disabled="isBloqueado"
+                        :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-gray-700 hover:text-blue-600 hover:bg-blue-50'"
+                        @click="openEditDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', tipo: '{{ doc.tipo }}', descripcion: '{{ doc.descripcion|default:''|escapejs }}', url: '', is_pdf: false, is_viewable: false })"
+                        title="Editar documento"
+                        class="flex-1 px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-bold text-[11px] flex items-center justify-center space-x-1 transition-colors cursor-pointer">
+                    <span>✏️</span><span>Editar</span>
+                </button>
+                <button type="button"
+                        :disabled="isBloqueado"
+                        :class="isBloqueado ? 'opacity-40 cursor-not-allowed text-gray-300' : 'text-red-600 hover:text-red-800 hover:bg-red-50'"
+                        @click="openDeleteDoc({ id: '{{ doc.id }}', nombre: '{{ doc.nombre|escapejs }}', url: '', is_pdf: false, is_viewable: false })"
+                        title="Eliminar documento"
+                        class="flex-1 px-2 py-1 bg-red-50 border border-red-200 rounded-lg font-bold text-[11px] flex items-center justify-center space-x-1 transition-colors cursor-pointer">
+                    <span>🗑️</span><span>Eliminar</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-span-full py-6 text-center text-xs text-gray-400 bg-gray-50 rounded-xl border border-dashed border-gray-200">
+            No hay documentos ni archivos adicionales registrados para este centro poblado.
+        </div>
+        {% endfor %}
+    </div>
+</div>

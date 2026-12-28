@@ -22,12 +22,19 @@
                     <p class="font-extrabold text-gray-900 text-xs">Mesa N° {{ mesa.numero_mesa }}</p>
                 </td>
                 <td class="px-4 py-4">
+                    {% if mesa.proceso and mesa.centro_poblado and mesa.centro_poblado.distrito %}
                     <a href="{% url 'proceso_distrito_centro_detail' mesa.proceso.slug_nombre mesa.centro_poblado.distrito.slug_nombre mesa.centro_poblado.slug_nombre %}"
                        title="Ir al detalle del centro poblado {{ mesa.centro_poblado.nombre }}"
                        class="font-bold text-gray-800 hover:text-blue-600 text-xs hover:underline flex items-center gap-1">
                         <span>📍</span>
-                        <span>{{ mesa.centro_poblado.nombre|default:"--" }}</span>
+                        <span>{{ mesa.centro_poblado.nombre }}</span>
                     </a>
+                    {% else %}
+                    <span class="font-bold text-gray-600 text-xs flex items-center gap-1">
+                        <span>📍</span>
+                        <span>{{ mesa.centro_poblado.nombre|default:"-- Sin asignar --" }}</span>
+                    </span>
+                    {% endif %}
                 </td>
                 <td class="px-4 py-4 text-gray-600 font-medium">
                     {{ mesa.centro_poblado.distrito.nombre|default:"--" }}
@@ -62,12 +69,16 @@
                         <span>Ver PDF</span>
                     </a>
                     {% else %}
+                    {% if mesa.proceso and mesa.centro_poblado and mesa.centro_poblado.distrito %}
                     <a href="{% url 'proceso_distrito_centro_detail' mesa.proceso.slug_nombre mesa.centro_poblado.distrito.slug_nombre mesa.centro_poblado.slug_nombre %}"
                        title="Ir a gestionar mesa y registrar Acta PDF"
                        class="inline-flex items-center gap-1 text-xs bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg font-bold shadow-2xs transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                         <span>Cargar PDF</span>
                     </a>
+                    {% else %}
+                    <span class="text-xs text-gray-400 italic">Sin asignar</span>
+                    {% endif %}
                     {% endif %}
                 </td>
             </tr>

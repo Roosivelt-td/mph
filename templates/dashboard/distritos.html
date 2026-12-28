@@ -137,6 +137,55 @@
         </div>
     </div>
 
+    <!-- Add Provincia Modal (Secondary Modal) -->
+    <div x-show="addProvinciaModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
+        <div @click.away="addProvinciaModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-black text-emerald-700">Registrar nueva provincia</h3>
+                <button @click="addProvinciaModal = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold cursor-pointer">&times;</button>
+            </div>
+            <form method="post" action="{% url 'provincia_create' %}" @submit.prevent="
+                let formData = new FormData($el);
+                fetch('{% url 'provincia_create' %}', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRFToken': '{{ csrf_token }}' },
+                    body: formData
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        let selects = document.querySelectorAll('select[name=\'provincia_id\']');
+                        selects.forEach(sel => {
+                            let opt = document.createElement('option');
+                            opt.value = data.id;
+                            opt.text = data.nombre + ' — ' + data.departamento;
+                            opt.selected = true;
+                            sel.add(opt);
+                        });
+                        addProvinciaModal = false;
+                        $el.reset();
+                    } else {
+                        alert('Error al registrar provincia');
+                    }
+                })
+            " class="space-y-4 text-xs">
+                {% csrf_token %}
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Nombre de la provincia *</label>
+                    <input type="text" name="nombre" required oninput="this.value = this.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')" class="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="Ej. Huamanga">
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 uppercase mb-1">Departamento *</label>
+                    <input type="text" name="departamento" value="Ayacucho" required class="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="Ej. Ayacucho">
+                </div>
+                <div class="flex justify-end space-x-3 pt-3 border-t">
+                    <button type="button" @click="addProvinciaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-xs cursor-pointer">Guardar Provincia</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- EDIT MODAL CON PROTOCOLO DE SEGURIDAD EDITAR 5 MINUTOS -->
     <div x-show="editModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-xs p-4">
         <div @click.away="editModal = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">

@@ -1,0 +1,227 @@
+{% extends 'admin/base2.html' %}
+{% block title %}Dashboard | Sistema Electoral{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- Page Header (Cleopatra Style) -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
+    <div>
+      <div class="flex items-center space-x-2">
+        <h1 class="text-2xl font-black text-slate-900 tracking-tight">Dashboard</h1>
+        <span class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-xs font-bold uppercase tracking-wider">Live</span>
+      </div>
+      <p class="text-xs text-slate-400 mt-1">Overview Of Your Financial Performance</p>
+    </div>
+
+    <div class="flex items-center space-x-3">
+      <div class="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700">
+        <i class="ri-calendar-line text-slate-400"></i>
+        <span>Jan 20 - Feb 09, 2026</span>
+        <i class="ri-arrow-down-s-line"></i>
+      </div>
+      <button class="px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center gap-1.5 transition-colors">
+        <i class="ri-filter-3-line"></i>
+        <span>Filter</span>
+      </button>
+      <button class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm">
+        <i class="ri-download-line"></i>
+        <span>Download Report</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Metrics Row (4 Cards) -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+    <!-- Total Revenue -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-purple-500/30 transition-all">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Revenue</p>
+        <div class="p-2 bg-slate-50 rounded-xl text-slate-600 border border-slate-100">
+          <i class="ri-wallet-3-line text-lg"></i>
+        </div>
+      </div>
+      <div class="mt-3">
+        <p class="text-2xl font-black text-slate-900 font-mono">$45,231.89</p>
+        <div class="flex items-center gap-2 mt-1">
+          <span class="text-xs font-bold text-emerald-600">+20.1%</span>
+          <span class="text-xs text-slate-400">Vs Last Month</span>
+        </div>
+      </div>
+      <!-- Mini Sparkline Placeholder -->
+      <div class="mt-4 h-10 w-full bg-slate-50 rounded-lg flex items-end px-2 pb-1 gap-1">
+        <div class="w-1/12 bg-purple-200 h-3 rounded-t"></div>
+        <div class="w-1/12 bg-purple-300 h-5 rounded-t"></div>
+        <div class="w-1/12 bg-purple-400 h-4 rounded-t"></div>
+        <div class="w-1/12 bg-purple-500 h-7 rounded-t"></div>
+        <div class="w-1/12 bg-purple-600 h-6 rounded-t"></div>
+        <div class="w-1/12 bg-purple-500 h-9 rounded-t"></div>
+        <div class="w-1/12 bg-purple-600 h-10 rounded-t"></div>
+      </div>
+    </div>
+
+    <!-- Subscriptions -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-purple-500/30 transition-all">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Subscriptions</p>
+        <div class="p-2 bg-slate-50 rounded-xl text-slate-600 border border-slate-100">
+          <i class="ri-user-shared-line text-lg"></i>
+        </div>
+      </div>
+      <div class="mt-3">
+        <p class="text-2xl font-black text-slate-900 font-mono">+2,350</p>
+        <div class="flex items-center gap-2 mt-1">
+          <span class="text-xs font-bold text-emerald-600">+180.1%</span>
+          <span class="text-xs text-slate-400">From Last Month</span>
+        </div>
+      </div>
+      <div class="mt-4 h-10 w-full bg-slate-50 rounded-lg flex items-end px-2 pb-1 gap-1">
+        <div class="w-1/12 bg-purple-300 h-4 rounded-t"></div>
+        <div class="w-1/12 bg-purple-400 h-6 rounded-t"></div>
+        <div class="w-1/12 bg-purple-500 h-8 rounded-t"></div>
+        <div class="w-1/12 bg-purple-600 h-10 rounded-t"></div>
+      </div>
+    </div>
+
+    <!-- Bounce Rate -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-purple-500/30 transition-all">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Bounce Rate</p>
+        <div class="p-2 bg-red-50 rounded-xl text-red-500 border border-red-100">
+          <i class="ri-line-chart-line text-lg"></i>
+        </div>
+      </div>
+      <div class="mt-3">
+        <p class="text-2xl font-black text-slate-900 font-mono">12.5%</p>
+        <div class="flex items-center gap-2 mt-1">
+          <span class="text-xs font-bold text-emerald-600">-4.0%</span>
+          <span class="text-xs text-slate-400">From Last Week</span>
+        </div>
+      </div>
+      <div class="mt-4 h-10 w-full bg-slate-50 rounded-lg flex items-end px-2 pb-1 gap-1">
+        <div class="w-1/12 bg-purple-600 h-8 rounded-t"></div>
+        <div class="w-1/12 bg-purple-500 h-7 rounded-t"></div>
+        <div class="w-1/12 bg-purple-400 h-5 rounded-t"></div>
+        <div class="w-1/12 bg-purple-300 h-4 rounded-t"></div>
+      </div>
+    </div>
+
+    <!-- Active Now -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-purple-500/30 transition-all">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Now</p>
+        <div class="p-2 bg-slate-50 rounded-xl text-slate-600 border border-slate-100">
+          <i class="ri-eye-line text-lg"></i>
+        </div>
+      </div>
+      <div class="mt-3">
+        <div class="flex items-center gap-2">
+          <p class="text-2xl font-black text-slate-900 font-mono">+573</p>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        </div>
+        <div class="flex items-center gap-2 mt-1">
+          <span class="text-xs font-bold text-emerald-600">+201</span>
+          <span class="text-xs text-slate-400">Since Last Hour</span>
+        </div>
+      </div>
+      <div class="mt-4 h-10 w-full bg-slate-50 rounded-lg flex items-end px-2 pb-1 gap-1">
+        <div class="w-1/12 bg-purple-400 h-5 rounded-t"></div>
+        <div class="w-1/12 bg-purple-500 h-8 rounded-t"></div>
+        <div class="w-1/12 bg-purple-600 h-10 rounded-t"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Charts Row: Revenue Overview & Sales by Country -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Revenue Overview (2/3) -->
+    <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col justify-between">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+        <h3 class="text-sm font-black text-slate-900 uppercase tracking-wide">Revenue Overview</h3>
+        <div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl text-xs font-bold text-slate-600">
+          <button class="px-3 py-1 bg-white rounded-lg shadow-2xs text-slate-900">Overview</button>
+          <button class="px-3 py-1 hover:text-slate-900">Analytics</button>
+          <button class="px-3 py-1 hover:text-slate-900">Reports</button>
+          <button class="px-3 py-1 hover:text-slate-900">Notifications</button>
+        </div>
+      </div>
+      <div class="h-64 flex items-end justify-between gap-2 pt-6 px-4">
+        <div class="w-full bg-slate-900 rounded-t-lg h-[30%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[50%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[35%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[70%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[55%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[85%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[60%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[75%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[45%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[90%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[95%] hover:bg-purple-600 transition-colors"></div>
+        <div class="w-full bg-slate-900 rounded-t-lg h-[100%] hover:bg-purple-600 transition-colors"></div>
+      </div>
+      <div class="flex justify-between text-xs text-slate-400 font-bold px-4 pt-3 border-t border-slate-100">
+        <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span>
+      </div>
+    </div>
+
+    <!-- Sales By Country (1/3) -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col justify-between">
+      <div class="border-b border-slate-100 pb-4 mb-4">
+        <h3 class="text-sm font-black text-slate-900 uppercase tracking-wide">Sales By Country</h3>
+      </div>
+      <div class="space-y-4 my-auto">
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-700">🇺🇸 United States</span>
+            <span class="text-slate-900 font-mono">45%</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div class="bg-slate-900 h-2 rounded-full" style="width: 45%;"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-700">🇬🇧 United Kingdom</span>
+            <span class="text-slate-900 font-mono">28%</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div class="bg-slate-900 h-2 rounded-full" style="width: 28%;"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-700">🇩🇪 Germany</span>
+            <span class="text-slate-900 font-mono">15%</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div class="bg-slate-900 h-2 rounded-full" style="width: 15%;"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-700">🇫🇷 France</span>
+            <span class="text-slate-900 font-mono">8%</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div class="bg-slate-900 h-2 rounded-full" style="width: 8%;"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-700">🌍 Other</span>
+            <span class="text-slate-900 font-mono">4%</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div class="bg-slate-900 h-2 rounded-full" style="width: 4%;">*</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}

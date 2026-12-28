@@ -1,8 +1,7 @@
 from django.contrib import admin
-from .models import IntegranteLista
+from .models import TipoCargo
 
-@admin.register(IntegranteLista)
-class IntegranteListaAdmin(admin.ModelAdmin):
-    list_display = ('nombres_apellidos', 'partido', 'proceso', 'cargo')
-    list_filter = ('proceso', 'partido')
-    search_fields = ('nombres_apellidos',)
+@admin.register(TipoCargo)
+class TipoCargoAdmin(admin.ModelAdmin):
+    list_display = ('cargo', 'fecha_creacion')
+    search_fields = ('cargo',)

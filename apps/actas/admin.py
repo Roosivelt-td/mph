@@ -1,18 +1,13 @@
 from django.contrib import admin
-from .models import ActaElectoral, VotoPartidoMesa
+from .models import Votacion, VotacionPartido
 
-class VotoPartidoMesaInline(admin.TabularInline):
-    model = VotoPartidoMesa
-    extra = 0
+@admin.register(Votacion)
+class VotacionAdmin(admin.ModelAdmin):
+    list_display = ('mesa', 'proceso_electoral', 'voto_blanco', 'voto_nulo', 'voto_impugnado')
+    search_fields = ('mesa__num_mesa',)
 
-@admin.register(ActaElectoral)
-class ActaElectoralAdmin(admin.ModelAdmin):
-    list_display = ('mesa', 'votos_validos', 'votos_blancos', 'votos_nulos', 'total_votos')
-    search_fields = ('mesa__numero_mesa',)
-    inlines = [VotoPartidoMesaInline]
-
-@admin.register(VotoPartidoMesa)
-class VotoPartidoMesaAdmin(admin.ModelAdmin):
-    list_display = ('acta', 'partido', 'votos')
-    list_filter = ('partido',)
-
+@admin.register(VotacionPartido)
+class VotacionPartidoAdmin(admin.ModelAdmin):
+    list_display = ('mesa', 'partidos_politicos', 'cantidad')
+    list_filter = ('partidos_politicos',)
+    search_fields = ('mesa__num_mesa', 'partidos_politicos__nombre')
