@@ -74,11 +74,22 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL and not DEBUG:
+    import urllib.parse as urlparse
+    url = urlparse.urlparse(DATABASE_URL)
     DATABASES = {
-        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, ssl_require=True)
-    }
-    DATABASES["default"]["OPTIONS"] = {
-        "options": "-c search_path=public"
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": url.path[1:],
+            "USER": url.username,
+            "PASSWORD": url.password,
+            "HOST": url.hostname,
+            "PORT": url.port or 5432,
+            "CONN_MAX_AGE": 60,
+            "OPTIONS": {
+                "sslmode": "require",
+                "options": "-c search_path=public",
+            },
+        }
     }
 else:
     DATABASES = {
