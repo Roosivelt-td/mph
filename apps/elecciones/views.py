@@ -1656,7 +1656,7 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
         integrantes_json_list = []
         for i in real_integrantes:
             integrantes_json_list.append({
-                'cargo': i.tipo_cargo.cargo if i.tipo_cargo else 'Regidor',
+                'cargo': i.tipo_cargo.id if i.tipo_cargo else '',
                 'nombres_apellidos': i.nombre,
                 'apellido_paterno': i.apellido_paterno or '',
                 'apellido_materno': i.apellido_materno or '',
@@ -1817,6 +1817,7 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
         'documentos_registrados': documentos_registrados,
         'completion_errors': completion_errors,
         'padron_password': padron_password,
+        'tipos_cargo': TipoCargo.objects.all().order_by('id'),
     })
 
 def centro_poblado_update(request, pk):
@@ -2018,12 +2019,14 @@ def partidos_list(request):
                     ap_mat = (item.get('apellido_materno') or '').strip()
                     noms = (item.get('nombres') or '').strip()
                     dni_val = (item.get('dni') or '').strip()
-                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                    cargo_id = item.get('cargo')
 
                     apellidos = f"{ap_pat} {ap_mat}".strip()
                     full_name = f"{apellidos}, {noms}" if (apellidos and noms) else (apellidos or noms or (item.get('nombres_apellidos') or '').strip())
 
-                    tipo_cargo_obj, _ = TipoCargo.objects.get_or_create(cargo=cargo_nombre)
+                    tipo_cargo_obj = TipoCargo.objects.filter(pk=int(cargo_id)).first() if (cargo_id and str(cargo_id).isdigit()) else TipoCargo.objects.first()
+                    if not tipo_cargo_obj:
+                        tipo_cargo_obj = TipoCargo.objects.first()
 
                     if full_name:
                         IntegranteLista.objects.create(
@@ -2115,6 +2118,7 @@ def partidos_list(request):
         'expedientes_count': expedientes_count,
         'candidatos_count': candidatos_count,
         'pct_expedientes': pct_expedientes,
+        'tipos_cargo': TipoCargo.objects.all().order_by('id'),
     }
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -2263,12 +2267,14 @@ def partido_update(request, pk):
                     ap_mat = (item.get('apellido_materno') or '').strip()
                     noms = (item.get('nombres') or '').strip()
                     dni_val = (item.get('dni') or '').strip()
-                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                    cargo_id = item.get('cargo')
 
                     apellidos = f"{ap_pat} {ap_mat}".strip()
                     full_name = f"{apellidos}, {noms}" if (apellidos and noms) else (apellidos or noms or (item.get('nombres_apellidos') or '').strip())
 
-                    tipo_cargo_obj, _ = TipoCargo.objects.get_or_create(cargo=cargo_nombre)
+                    tipo_cargo_obj = TipoCargo.objects.filter(pk=int(cargo_id)).first() if (cargo_id and str(cargo_id).isdigit()) else TipoCargo.objects.first()
+                    if not tipo_cargo_obj:
+                        tipo_cargo_obj = TipoCargo.objects.first()
 
                     if full_name:
                         IntegranteLista.objects.create(

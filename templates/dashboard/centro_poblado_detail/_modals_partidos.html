@@ -143,12 +143,10 @@
                         <div>
                             <label class="block font-semibold text-gray-700 mb-1">Cargo *</label>
                             <select x-model="candidateForm.cargo" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-xs font-medium">
-                                <option value="Candidato a Alcalde">Candidato a Alcalde</option>
-                                <option value="Primer Regidor">Primer Regidor</option>
-                                <option value="Segundo Regidor">Segundo Regidor</option>
-                                <option value="Tercer Regidor">Tercer Regidor</option>
-                                <option value="Cuarto Regidor">Cuarto Regidor</option>
-                                <option value="Regidor">Regidor</option>
+                                <option value="">Seleccione un cargo...</option>
+                                {% for tc in tipos_cargo %}
+                                <option value="{{ tc.id }}">{{ tc.cargo }}</option>
+                                {% endfor %}
                             </select>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
@@ -355,12 +353,10 @@
                         <div>
                             <label class="block font-semibold text-gray-700 mb-1">Cargo *</label>
                             <select x-model="candidateForm.cargo" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-xs font-medium">
-                                <option value="Candidato a Alcalde">Candidato a Alcalde</option>
-                                <option value="Primer Regidor">Primer Regidor</option>
-                                <option value="Segundo Regidor">Segundo Regidor</option>
-                                <option value="Tercer Regidor">Tercer Regidor</option>
-                                <option value="Cuarto Regidor">Cuarto Regidor</option>
-                                <option value="Regidor">Regidor</option>
+                                <option value="">Seleccione un cargo...</option>
+                                {% for tc in tipos_cargo %}
+                                <option value="{{ tc.id }}">{{ tc.cargo }}</option>
+                                {% endfor %}
                             </select>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
