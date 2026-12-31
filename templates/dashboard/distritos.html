@@ -201,6 +201,9 @@
             </div>
             <form method="post" :action="'/territorio/distritos/' + selectedDistrito.id + '/editar/'" @submit="$store.editSecurity && $store.editSecurity.startSession()" class="space-y-4 text-xs">
                 {% csrf_token %}
+                <p class="text-xs text-amber-900 bg-amber-50 p-3 rounded-xl border border-amber-200 font-bold leading-snug">
+                    ⚠️ ¿Está seguro de actualizar el distrito <strong class="underline" x-text="selectedDistrito.nombre"></strong>? Esta modificación actualizará los datos asociados en el sistema y quedará registrada en la auditoría.
+                </p>
 
                 <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
                 <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
@@ -263,8 +266,8 @@
 
             <form method="post" :action="'/territorio/distritos/' + selectedDistrito.id + '/eliminar/'" class="space-y-4 text-xs">
                 {% csrf_token %}
-                <p class="text-xs text-gray-700 leading-snug">
-                    ¿Está seguro de eliminar el distrito <strong class="font-black text-gray-900" x-text="selectedDistrito.nombre"></strong>?
+                <p class="text-xs text-red-900 bg-red-50 p-3 rounded-xl border border-red-200 font-bold leading-snug">
+                    🚨 ¿Está seguro de eliminar el distrito <strong class="underline" x-text="selectedDistrito.nombre"></strong>? Esta acción es irreversible, se eliminarán permanentemente todos los registros y datos asociados, y <strong class="uppercase">no podrá recuperarse</strong>.
                 </p>
 
                 <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->

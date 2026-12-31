@@ -142,99 +142,108 @@
 
     </div>
 
-    <!-- USERS TABLE WITH INDIVIDUAL GRANULAR PERMISSIONS & AUDIT LINKS -->
-    <div class="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+    <!-- USERS & PERMISSIONS ACCORDION SECTION -->
+    <div class="space-y-4">
+        <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex justify-between items-center">
             <div>
                 <h2 class="text-sm font-black text-gray-900 uppercase tracking-wider">Usuarios Registrados y Permisos de Sistema</h2>
-                <p class="text-xs text-gray-500">Asignación uno por uno de permisos de Registro, Edición, Eliminación y Ver</p>
+                <p class="text-xs text-gray-500">Despliegue cada usuario para ver su detalle de acciones y movimientos en auditoría</p>
             </div>
             <a href="{% url 'auditoria_list' %}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline">
                 Ver auditoría general &rarr;
             </a>
         </div>
 
-        <div class="overflow-x-auto w-full custom-scrollbar">
-            <table class="w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
-                <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold text-[10px]">
-                    <tr>
-                        <th class="px-6 py-3.5 text-left">Usuario</th>
-                        <th class="px-6 py-3.5 text-left">Correo</th>
-                        <th class="px-6 py-3.5 text-center">Permisos Habilitados</th>
-                        <th class="px-6 py-3.5 text-center">Movimientos Registrados</th>
-                        <th class="px-6 py-3.5 text-right">Opciones</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200 bg-white">
-                    {% for item in usuarios_actividad %}
-                    <tr class="hover:bg-blue-50/20 transition-colors">
-                        <td class="px-6 py-4">
-                            <p class="font-extrabold text-gray-900 text-xs">👤 {{ item.usuario.username }}</p>
-                        </td>
-                        <td class="px-6 py-4 text-gray-600 font-medium">{{ item.usuario.email|default:"--" }}</td>
+        {% for item in usuarios_actividad %}
+        <div class="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden" x-data="{ open: false }">
+            <!-- User Header Row (Clickable Dropdown) -->
+            <div @click="open = !open" class="px-6 py-4 bg-gray-50 hover:bg-gray-100/80 cursor-pointer flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 transition-colors">
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-sm">
+                        {{ item.usuario.username|slice:":2"|upper }}
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <h3 class="font-extrabold text-gray-900 text-sm">👤 {{ item.usuario.username }}</h3>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black bg-indigo-100 text-indigo-900 border border-indigo-200">
+                                Total Acciones: {{ item.total_acciones }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-gray-500">{{ item.usuario.email|default:"Sin correo electrónico" }}</p>
+                    </div>
+                </div>
 
-                        <!-- Permisos Individuales Badges -->
-                        <td class="px-6 py-4 text-center">
-                            <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                                {% if item.can_add %}
-                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300" title="Permiso de Agregar/Crear">
-                                    ➕ Registrar
+                <div class="flex items-center space-x-4 w-full sm:w-auto justify-between sm:justify-end">
+                    <!-- Permisos Habilitados -->
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        {% if item.can_add %}
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300">➕ Registrar</span>
+                        {% endif %}
+                        {% if item.can_change %}
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-blue-100 text-blue-900 border border-blue-300">✏️ Editar</span>
+                        {% endif %}
+                        {% if item.can_delete %}
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-900 border border-red-300">🗑️ Eliminar</span>
+                        {% endif %}
+                        {% if item.can_view %}
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-gray-100 text-gray-800 border border-gray-300">👁️ Ver</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Opciones de Usuario & Flecha Dropdown -->
+                    <div class="flex items-center space-x-2" @click.stop>
+                        {% if request.user.is_superuser %}
+                        <button type="button" @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}', email: '{{ item.usuario.email|default:''|escapejs }}', can_add: {% if item.can_add %}true{% else %}false{% endif %}, can_change: {% if item.can_change %}true{% else %}false{% endif %}, can_delete: {% if item.can_delete %}true{% else %}false{% endif %}, can_view: {% if item.can_view %}true{% else %}false{% endif %} }; editUserModal = true" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs">
+                            Editar
+                        </button>
+                        <button type="button" @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}' }; deleteUserModal = true" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs">
+                            Eliminar
+                        </button>
+                        {% endif %}
+                        <button type="button" @click="open = !open" class="p-1 text-gray-500 hover:text-gray-900 transition-transform duration-200" :class="open ? 'rotate-180' : ''">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Collapsible Action Table -->
+            <div x-show="open" x-cloak class="border-t border-gray-200 bg-white p-4 overflow-x-auto">
+                <table class="w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
+                    <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-bold text-[10px]">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Tipo de Acción</th>
+                            <th class="px-4 py-2.5 text-left">Fecha y Hora</th>
+                            <th class="px-4 py-2.5 text-left">Módulo / Entidad</th>
+                            <th class="px-4 py-2.5 text-left">Detalles del Hecho / Cambio</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 bg-white">
+                        {% for r in item.movimientos %}
+                        <tr class="hover:bg-gray-50/70 transition-colors">
+                            <td class="px-4 py-3">
+                                <span class="px-2 py-0.5 rounded font-black text-[10px] {% if r.accion == 'CREACION' %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif r.accion == 'MODIFICACION' %}bg-blue-100 text-blue-800 border border-blue-200{% else %}bg-red-100 text-red-800 border border-red-200{% endif %}">
+                                    {{ r.get_accion_display }}
                                 </span>
-                                {% endif %}
-
-                                {% if item.can_change %}
-                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-blue-100 text-blue-900 border border-blue-300" title="Permiso de Modificar/Editar">
-                                    ✏️ Editar
-                                </span>
-                                {% endif %}
-
-                                {% if item.can_delete %}
-                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-900 border border-red-300" title="Permiso de Eliminar/Borrar">
-                                    🗑️ Eliminar
-                                </span>
-                                {% endif %}
-
-                                {% if item.can_view %}
-                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-gray-100 text-gray-800 border border-gray-300" title="Permiso de Ver/Lectura">
-                                    👁️ Ver
-                                </span>
-                                {% endif %}
-                            </div>
-                        </td>
-
-                        <!-- Movimientos en Auditoría con Link Filtro -->
-                        <td class="px-6 py-4 text-center">
-                            <a href="{% url 'auditoria_list' %}?usuario_id={{ item.usuario.id }}" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 border border-indigo-200 transition-colors" title="Ver auditoría filtrada de {{ item.usuario.username }}">
-                                <span>📜 {{ item.total_acciones }} Acciones</span>
-                                <span class="text-[10px] text-indigo-600 font-mono">(+{{ item.creaciones }} | ~{{ item.modificaciones }} | -{{ item.eliminaciones }})</span>
-                            </a>
-                        </td>
-
-                        <td class="px-6 py-4 text-right space-x-2">
-                            {% if request.user.is_superuser %}
-                            <button type="button"
-                                    @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}', email: '{{ item.usuario.email|default:''|escapejs }}', can_add: {% if item.can_add %}true{% else %}false{% endif %}, can_change: {% if item.can_change %}true{% else %}false{% endif %}, can_delete: {% if item.can_delete %}true{% else %}false{% endif %}, can_view: {% if item.can_view %}true{% else %}false{% endif %} }; editUserModal = true"
-                                    class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs transition-colors">
-                                Editar
-                            </button>
-                            <button type="button"
-                                    @click="selectedUser = { id: '{{ item.usuario.id }}', username: '{{ item.usuario.username|escapejs }}' }; deleteUserModal = true"
-                                    class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs cursor-pointer shadow-2xs transition-colors">
-                                Eliminar
-                            </button>
-                            {% else %}
-                            <span class="text-gray-400 italic text-[11px]">Solo lectura</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="px-6 py-8 text-center text-gray-500 italic">No hay usuarios registrados.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            </td>
+                            <td class="px-4 py-3 font-mono text-gray-600">{{ r.fecha_creacion|date:"d/m/Y H:i:s" }}</td>
+                            <td class="px-4 py-3 font-bold text-gray-800">{{ r.modelo }}</td>
+                            <td class="px-4 py-3 text-gray-700 font-medium max-w-md truncate" title="{{ r.detalles }}">{{ r.detalles }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="px-4 py-6 text-center text-gray-400 italic">Este usuario aún no registra acciones de auditoría.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
+        {% empty %}
+        <div class="bg-white border border-gray-200 rounded-2xl p-8 text-center text-gray-500 italic">
+            No hay usuarios registrados en el sistema.
+        </div>
+        {% endfor %}
     </div>
 
     <!-- MODAL: Add User -->

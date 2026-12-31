@@ -420,22 +420,8 @@
                            class="hidden">
                 </div>
 
-                <!-- PROTOCOLO DE SEGURIDAD EDITAR -->
+                <!-- MOTIVO EDICIÓN -->
                 <div class="space-y-2 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
-                    <template x-if="!$store.editSecurity || !$store.editSecurity.isActive">
-                        <div class="space-y-1">
-                            <label class="block font-black text-blue-950 uppercase text-[10px]">
-                                🔐 Escriba <span class="bg-blue-200 text-blue-950 px-1.5 py-0.5 rounded font-mono">EDITAR</span> para habilitar la sesión de 5 minutos *
-                            </label>
-                            <input type="text" x-model="confirmEditWord" placeholder="Escriba EDITAR en mayúsculas" :required="!$store.editSecurity || !$store.editSecurity.isActive" class="w-full border border-blue-300 rounded-lg px-3 py-1.5 font-mono font-bold bg-white text-xs outline-none focus:ring-2 focus:ring-blue-500">
-                        </div>
-                    </template>
-                    <template x-if="$store.editSecurity && $store.editSecurity.isActive">
-                        <div class="flex items-center space-x-2 text-[11px] font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
-                            <span>✅ Sesión activa (Temporizador flotante visible en la esquina inferior derecha)</span>
-                        </div>
-                    </template>
                     <div>
                         <label class="block font-extrabold text-blue-950 uppercase text-[10px] mb-1">
                             * Motivo / Justificación del Cambio (Obligatorio)
@@ -447,8 +433,8 @@
                 <div class="pt-3 border-t flex justify-end space-x-2">
                     <button type="button" @click="editMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
                     <button type="submit"
-                            :disabled="editMesaSubmitting || !normalizeMesaNumber(selectedMesa.numero_mesa) || editMesaHasError || (((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim())"
-                            :class="(editMesaSubmitting || !normalizeMesaNumber(selectedMesa.numero_mesa) || editMesaHasError || (((!$store.editSecurity || !$store.editSecurity.isActive) && confirmEditWord !== 'EDITAR') || !motivoEdicion.trim())) ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
+                            :disabled="editMesaSubmitting || !normalizeMesaNumber(selectedMesa.numero_mesa) || editMesaHasError || !motivoEdicion.trim()"
+                            :class="(editMesaSubmitting || !normalizeMesaNumber(selectedMesa.numero_mesa) || editMesaHasError || !motivoEdicion.trim()) ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'"
                             class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
                         <span x-text="editMesaSubmitting ? 'Actualizando...' : 'Actualizar Mesa'"></span>
                     </button>
@@ -475,14 +461,8 @@
                     </div>
                 </template>
 
-                <!-- PROTOCOLO DE SEGURIDAD ELIMINAR -->
+                <!-- MOTIVO ELIMINACIÓN -->
                 <div class="space-y-2 bg-red-50/80 p-3.5 rounded-xl border border-red-200">
-                    <div>
-                        <label class="block font-black text-red-950 uppercase text-[10px] mb-1">
-                            🚨 Escriba <span class="bg-red-200 text-red-950 px-1.5 py-0.5 rounded font-mono">ELIMINAR</span> para confirmar la baja *
-                        </label>
-                        <input type="text" x-model="confirmDeleteWord" placeholder="Escriba ELIMINAR en mayúsculas" required class="w-full border border-red-300 rounded-lg px-3 py-1.5 text-xs font-mono font-bold bg-white focus:ring-2 focus:ring-red-500 outline-none">
-                    </div>
                     <div>
                         <label class="block font-extrabold text-red-950 uppercase text-[10px] mb-1">
                             * Motivo / Justificación de la Eliminación (Obligatorio)
@@ -494,8 +474,8 @@
                 <div class="flex justify-end space-x-2 pt-3 border-t">
                     <button type="button" @click="deleteMesaModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-xs">Cancelar</button>
                     <button type="submit"
-                            :disabled="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim()"
-                            :class="confirmDeleteWord !== 'ELIMINAR' || !motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
+                            :disabled="!motivoEliminacion.trim()"
+                            :class="!motivoEliminacion.trim() ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-red-600 hover:bg-red-700 cursor-pointer'"
                             class="px-4 py-2 text-white rounded-lg font-bold shadow-sm text-xs transition-all">
                         Sí, eliminar mesa
                     </button>

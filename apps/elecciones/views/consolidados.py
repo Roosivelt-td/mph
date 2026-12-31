@@ -595,6 +595,8 @@ def usuarios_list(request):
         can_delete = u.is_superuser or any('delete_' in p for p in perms)
         can_view = True
 
+        movimientos = RegistroAuditoria.objects.filter(usuario=u).order_by('-fecha_creacion')
+
         usuarios_actividad.append({
             'usuario': u,
             'can_add': can_add,
@@ -604,7 +606,8 @@ def usuarios_list(request):
             'creaciones': u_c,
             'modificaciones': u_m,
             'eliminaciones': u_e,
-            'total_acciones': u_c + u_m + u_e
+            'total_acciones': u_c + u_m + u_e,
+            'movimientos': movimientos,
         })
 
     return render(request, 'dashboard/usuarios.html', {
