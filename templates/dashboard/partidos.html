@@ -536,7 +536,7 @@ const centrosPorDistrito = {
                                 <tbody class="divide-y divide-gray-200 bg-white">
                                     <template x-for="(item, index) in integrantesList" :key="index">
                                         <tr>
-                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo"></td>
+                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo_nombre"></td>
                                             <td class="px-3 py-1.5 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
                                             <td class="px-3 py-1.5 font-mono text-gray-600" x-text="item.dni || '--'"></td>
                                             <td class="px-3 py-1.5 text-right space-x-2">
@@ -691,7 +691,7 @@ const centrosPorDistrito = {
                                 <tbody class="divide-y divide-gray-200 bg-white">
                                     <template x-for="(item, index) in editIntegrantesList" :key="index">
                                         <tr>
-                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo"></td>
+                                            <td class="px-3 py-1.5 font-bold text-blue-700" x-text="item.cargo_nombre"></td>
                                             <td class="px-3 py-1.5 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
                                             <td class="px-3 py-1.5 font-mono text-gray-600" x-text="item.dni || '--'"></td>
                                             <td class="px-3 py-1.5 text-right space-x-2">
@@ -820,7 +820,7 @@ const centrosPorDistrito = {
                             <tbody class="divide-y divide-gray-200 bg-white">
                                 <template x-for="(item, idx) in viewPartidoData.integrantes" :key="idx">
                                     <tr>
-                                        <td class="px-3 py-2 font-bold text-blue-700" x-text="item.cargo"></td>
+                                        <td class="px-3 py-2 font-bold text-blue-700" x-text="item.cargo_nombre"></td>
                                         <td class="px-3 py-2 font-semibold text-gray-800" x-text="item.nombres_apellidos"></td>
                                         <td class="px-3 py-2 font-mono text-gray-600" x-text="item.dni || '--'"></td>
                                     </tr>
