@@ -1997,7 +1997,11 @@ def partidos_list(request):
                 seen_cargos = set()
                 for item in integrantes_data:
                     dni_val = (item.get('dni') or '').strip()
-                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                    cargo_id = item.get('cargo')
+                    tipo_cargo_obj = TipoCargo.objects.filter(pk=int(cargo_id)).first() if (cargo_id and str(cargo_id).isdigit()) else TipoCargo.objects.first()
+                    if not tipo_cargo_obj:
+                        tipo_cargo_obj = TipoCargo.objects.first()
+                    cargo_nombre = tipo_cargo_obj.cargo if tipo_cargo_obj else 'Regidor'
                     if dni_val:
                         if dni_val in seen_dnis:
                             msg_err = f"Error de validación: El DNI '{dni_val}' está repetido entre los integrantes."
@@ -2188,7 +2192,11 @@ def partido_update(request, pk):
                     seen_cargos = set()
                     for item in integrantes_data:
                         dni_val = (item.get('dni') or '').strip()
-                        cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                        cargo_id = item.get('cargo')
+                        tipo_cargo_obj = TipoCargo.objects.filter(pk=int(cargo_id)).first() if (cargo_id and str(cargo_id).isdigit()) else TipoCargo.objects.first()
+                        if not tipo_cargo_obj:
+                            tipo_cargo_obj = TipoCargo.objects.first()
+                        cargo_nombre = tipo_cargo_obj.cargo if tipo_cargo_obj else 'Regidor'
                         if dni_val:
                             if dni_val in seen_dnis:
                                 msg_err = f"Error de validación: El DNI '{dni_val}' está repetido entre los integrantes."
@@ -2243,7 +2251,11 @@ def partido_update(request, pk):
                 seen_cargos = set()
                 for item in integrantes_data:
                     dni_val = (item.get('dni') or '').strip()
-                    cargo_nombre = (item.get('cargo') or 'Regidor').strip() or 'Regidor'
+                    cargo_id = item.get('cargo')
+                    tipo_cargo_obj = TipoCargo.objects.filter(pk=int(cargo_id)).first() if (cargo_id and str(cargo_id).isdigit()) else TipoCargo.objects.first()
+                    if not tipo_cargo_obj:
+                        tipo_cargo_obj = TipoCargo.objects.first()
+                    cargo_nombre = tipo_cargo_obj.cargo if tipo_cargo_obj else 'Regidor'
                     if dni_val:
                         if dni_val in seen_dnis:
                             msg_err = f"Error de validación: El DNI '{dni_val}' está repetido entre los integrantes."
