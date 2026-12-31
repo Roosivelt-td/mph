@@ -1,0 +1,9 @@
+- [ ] Crear estructura de directorios `apps/elecciones/views/`
+- [ ] Extraer lógica de Dashboard, Login y Auditoría a `views/dashboard.py`
+- [ ] Extraer lógica de Procesos a `views/procesos.py`
+- [ ] Extraer lógica de Territorio y Centros Poblados a `views/territorio.py`
+- [ ] Extraer lógica de Partidos y Listas a `views/partidos.py`
+- [ ] Extraer lógica de Mesas y Actas a `views/mesas_actas.py`
+- [ ] Extraer lógica de Consolidados y Reportes a `views/consolidados.py`
+- [ ] Configurar `views/__init__.py` con todas las reexportaciones necesarias
+- [ ] Verificar con `manage.py check` y pruebas de navegación
