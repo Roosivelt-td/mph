@@ -885,7 +885,7 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
     for res in partidos_resultados:
         rel = (res['votos'] / max_votos * 100) if max_votos > 0 else 0.0
         res['porcentaje_relativo'] = f"{rel:.2f}"
-    partidos_resultados = sorted(partidos_resultados, key=lambda x: x['votos'], reverse=True)
+    partidos_resultados = sorted(partidos_resultados, key=lambda x: x['partido'].orden if x['partido'].orden is not None else 0)
     gano_menos_50 = ganador and float(ganador['porcentaje']) < 50.0
     participacion_val = (total_votos / total_electores * 100) if total_electores > 0 else 0
     participacion_mayor_50 = participacion_val >= 50.0
