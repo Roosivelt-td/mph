@@ -52,10 +52,12 @@
                     {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
                 </form>
 
+                {% if can_add %}
                 <button @click="addModal = true" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1 shrink-0 shadow-sm cursor-pointer">
                     <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>Agregar centro poblado</span>
                 </button>
+                {% endif %}
             </div>
         </div>
 
@@ -78,8 +80,12 @@
                         <td class="px-6 py-4 text-gray-600">{{ cp.distrito.provincia.nombre }}</td>
                         <td class="px-6 py-4 text-gray-600 font-mono">{{ cp.ubigeo|default:"--" }}</td>
                         <td class="px-6 py-4 text-right space-x-2">
+                            {% if can_change %}
                             <button @click="openEdit({ id: '{{ cp.id }}', nombre: '{{ cp.nombre|escapejs }}', distrito_id: '{{ cp.distrito.id }}', ubigeo: '{{ cp.ubigeo|default:''|escapejs }}' })" class="text-blue-600 hover:text-blue-800 font-bold text-xs cursor-pointer">Editar</button>
+                            {% endif %}
+                            {% if can_delete %}
                             <button @click="openDelete({ id: '{{ cp.id }}', nombre: '{{ cp.nombre|escapejs }}' })" class="text-red-600 hover:text-red-800 font-bold text-xs cursor-pointer">Eliminar</button>
+                            {% endif %}
                         </td>
                     </tr>
                     {% empty %}

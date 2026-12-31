@@ -55,15 +55,21 @@
                     {% endif %}
                 </td>
                 <td class="px-6 py-4 text-right space-x-2">
+                    {% if can_view %}
                     <button type="button" @click="openViewPartidoModal('{{ partido.id }}', '{{ partido.nombre|escapejs }}', '{{ partido.siglas|default:''|escapejs }}', [{% for i in partido.integrantes.all %}{ cargo: '{{ i.cargo|escapejs }}', apellido_paterno: '{{ i.apellido_paterno|default:''|escapejs }}', apellido_materno: '{{ i.apellido_materno|default:''|escapejs }}', nombres: '{{ i.nombres|default:''|escapejs }}', nombres_apellidos: '{{ i.nombres_apellidos|escapejs }}', dni: '{{ i.dni|default:''|escapejs }}' }{% if not forloop.last %},{% endif %}{% endfor %}], '{% if partido.expediente_pdf and partido.expediente_pdf.name %}{{ partido.expediente_pdf.url }}{% elif partido.integrantes.first and partido.integrantes.first.expediente_pdf and partido.integrantes.first.expediente_pdf.name %}{{ partido.integrantes.first.expediente_pdf.url }}{% endif %}', '{{ partido.centro_poblado.nombre|default:'General'|escapejs }}', '{% if partido.logo and partido.logo.name %}{{ partido.logo.url }}{% endif %}')" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-semibold text-xs cursor-pointer transition-colors" title="Ver detalles del partido">
                         👁️ Ver
                     </button>
+                    {% endif %}
+                    {% if can_change %}
                     <button type="button" @click="openEditPartidoModal('{{ partido.id }}', '{{ partido.nombre|escapejs }}', '{{ partido.siglas|default:''|escapejs }}', [{% for i in partido.integrantes.all %}{ cargo: '{{ i.cargo|escapejs }}', apellido_paterno: '{{ i.apellido_paterno|default:''|escapejs }}', apellido_materno: '{{ i.apellido_materno|default:''|escapejs }}', nombres: '{{ i.nombres|default:''|escapejs }}', nombres_apellidos: '{{ i.nombres_apellidos|escapejs }}', dni: '{{ i.dni|default:''|escapejs }}' }{% if not forloop.last %},{% endif %}{% endfor %}], '{{ partido.expediente_pdf.name|default:'' }}', '{{ partido.centro_poblado.nombre|default:'General'|escapejs }}')" class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded font-semibold text-xs cursor-pointer transition-colors" title="Editar partido">
                         ✏️ Editar
                     </button>
+                    {% endif %}
+                    {% if can_delete %}
                     <button type="button" @click="openDelete({ id: '{{ partido.id }}', nombre: '{{ partido.nombre|escapejs }}' })" class="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded font-semibold text-xs cursor-pointer transition-colors" title="Eliminar partido">
                         🗑️ Eliminar
                     </button>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
