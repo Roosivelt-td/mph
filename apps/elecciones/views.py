@@ -1653,10 +1653,15 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
 
         expediente_doc = p.expediente_pdf.url if p.expediente_pdf else None
 
+        tipo_cargos_dict = {tc.id: tc.cargo for tc in TipoCargo.objects.all()}
+
         integrantes_json_list = []
         for i in real_integrantes:
+            cargo_id = i.tipo_cargo.id if i.tipo_cargo else ''
+            cargo_name = tipo_cargos_dict.get(cargo_id, 'Regidor')
             integrantes_json_list.append({
-                'cargo': i.tipo_cargo.id if i.tipo_cargo else '',
+                'cargo': cargo_id,
+                'cargo_nombre': cargo_name,
                 'nombres_apellidos': i.nombre,
                 'apellido_paterno': i.apellido_paterno or '',
                 'apellido_materno': i.apellido_materno or '',
@@ -2982,8 +2987,8 @@ def actas_list(request):
                 v_impugnados += acta_obj.votos_impugnados
                 if acta_obj.documento_pdf:
                     acta_pdf_url = acta_obj.documento_pdf.url
-                for vp in acta_obj.votos_partidos.all():
-                    votos_por_partido[vp.partido_id] = votos_por_partido.get(vp.partido_id, 0) + vp.votos
+                for vp in VotacionPartido.objects.filter(mesa=m):
+                    votos_por_partido[vp.partidos_politicos_id] = votos_por_partido.get(vp.partidos_politicos_id, 0) + vp.cantidad
 
         if cp.documento_padron and cp.documento_padron.archivo:
             acta_pdf_url = cp.documento_padron.archivo.url
@@ -3152,8 +3157,8 @@ def actas_imprimir(request):
                 v_impugnados += acta_obj.votos_impugnados
                 if acta_obj.documento_pdf:
                     acta_pdf_url = acta_obj.documento_pdf.url
-                for vp in acta_obj.votos_partidos.all():
-                    votos_por_partido[vp.partido_id] = votos_por_partido.get(vp.partido_id, 0) + vp.votos
+                for vp in VotacionPartido.objects.filter(mesa=m):
+                    votos_por_partido[vp.partidos_politicos_id] = votos_por_partido.get(vp.partidos_politicos_id, 0) + vp.cantidad
 
         if cp.documento_padron and cp.documento_padron.archivo:
             acta_pdf_url = cp.documento_padron.archivo.url
