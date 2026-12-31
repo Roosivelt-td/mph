@@ -1,7 +1,7 @@
 from django.db import models
 
 class Mesa(models.Model):
-    num_mesa = models.CharField(max_length=50, verbose_name="Número de Mesa")
+    num_mesa = models.CharField(max_length=50, unique=True, verbose_name="Número de Mesa")
     fecha_creacion = models.DateTimeField(auto_now_add=True, null=True, blank=True, verbose_name="Fecha de creación")
     fecha_actualizacion = models.DateTimeField(auto_now=True, null=True, blank=True, verbose_name="Fecha de modificación")
 

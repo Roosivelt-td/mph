@@ -182,7 +182,7 @@ def mesa_create(request):
                     messages.error(request, msg_err)
                     return redirect(request.META.get('HTTP_REFERER') or 'mesas_list')
 
-                mesa = Mesa.objects.create(num_mesa=numero_mesa_fmt)
+                mesa, _ = Mesa.objects.get_or_create(num_mesa=numero_mesa_fmt)
 
                 documento_acta = None
                 if acta_pdf:
