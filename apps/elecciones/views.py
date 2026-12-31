@@ -2941,7 +2941,9 @@ def actas_list(request):
     if not proceso_selected and procesos.exists():
         proceso_selected = procesos.first()
 
-    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia').all()
+    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia').filter(
+        partidos__isnull=False
+    ).distinct()
 
     if distrito_id:
         try:
@@ -2961,13 +2963,15 @@ def actas_list(request):
             Q(distrito__provincia__nombre__icontains=query)
         )
 
-    centros = centros.order_by('distrito__provincia__nombre', 'distrito__nombre', 'nombre')
+    centros = list(centros.order_by('distrito__provincia__nombre', 'distrito__nombre', 'nombre'))
 
     consolidated_list = []
     for cp in centros:
         mesas_cp = cp.mesas.all()
         if proceso_selected:
             mesas_cp = mesas_cp.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso_selected)
+        if not mesas_cp.exists():
+            continue
 
         v_validos = 0
         v_blancos = 0
@@ -3111,7 +3115,9 @@ def actas_imprimir(request):
     if not proceso_selected and procesos.exists():
         proceso_selected = procesos.first()
 
-    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia').all()
+    centros = CentroPoblado.objects.select_related('distrito', 'distrito__provincia').filter(
+        partidos__isnull=False
+    ).distinct()
 
     if distrito_id:
         try:
@@ -3131,13 +3137,15 @@ def actas_imprimir(request):
             Q(distrito__provincia__nombre__icontains=query)
         )
 
-    centros = centros.order_by('distrito__provincia__nombre', 'distrito__nombre', 'nombre')
+    centros = list(centros.order_by('distrito__provincia__nombre', 'distrito__nombre', 'nombre'))
 
     consolidated_list = []
     for cp in centros:
         mesas_cp = cp.mesas.all()
         if proceso_selected:
             mesas_cp = mesas_cp.filter(votaciones__proceso_electoral__proceso_centro_poblado__nombre_proceso=proceso_selected)
+        if not mesas_cp.exists():
+            continue
 
         v_validos = 0
         v_blancos = 0
