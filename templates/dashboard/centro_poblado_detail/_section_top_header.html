@@ -9,9 +9,11 @@
         <div class="flex items-center space-x-3 mt-2">
             <h1 class="text-2xl font-extrabold text-gray-900">{{ centro.nombre }}</h1>
             <!-- Botón de edición rápida en la cabecera (disponible cuando está registrado) -->
+            {% if can_change %}
             <button type="button" x-show="registered" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:text-blue-600 hover:bg-gray-100'" @click="if (!isBloqueado) { confirmEditWord = ''; motivoEdicion = ''; editModal = true; }" title="Editar datos del padrón electoral" class="text-gray-400 p-1.5 rounded-full transition-colors cursor-pointer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
             </button>
+            {% endif %}
         </div>
         <p class="text-xs text-gray-500 mt-1">Ubigeo: <span class="font-medium text-gray-700 font-mono">{% if centro.ubigeo %}{{ centro.ubigeo }}{% else %}--{% endif %}</span></p>
     </div>
@@ -47,23 +49,31 @@
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     <span>PDF Padrón</span>
                 </button>
+                {% if can_change or can_delete %}
                 <div class="relative" x-data="{ open: false }">
                     <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-emerald-300 hover:border-emerald-400 transition-colors shadow-2xs cursor-pointer" title="Opciones">
                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
                     </button>
                     <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                        {% if can_change %}
                         <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; registerModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                             <span>✏️</span><span>Editar</span>
                         </button>
+                        {% endif %}
+                        {% if can_delete %}
                         <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; confirmDeletePadronWord = ''; motivoEliminacion = ''; deletePadronModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                             <span>🗑️</span><span>Eliminar</span>
                         </button>
+                        {% endif %}
                     </div>
                 </div>
+                {% endif %}
                 {% else %}
+                {% if can_add %}
                 <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'" @click="if (!isBloqueado) registerModal = true" class="flex-1 py-1.5 px-2.5 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
                     <span>+ Subir Padrón</span>
                 </button>
+                {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -91,23 +101,31 @@
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     <span>Ver Acta General</span>
                 </button>
+                {% if can_change or can_delete %}
                 <div class="relative" x-data="{ open: false }">
                     <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-blue-300 hover:border-blue-400 transition-colors shadow-2xs cursor-pointer" title="Opciones">
                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
                     </button>
                     <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                        {% if can_change %}
                         <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; actaCompletaModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                             <span>✏️</span><span>Editar</span>
                         </button>
+                        {% endif %}
+                        {% if can_delete %}
                         <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; confirmDeleteActaWord = ''; motivoEliminacion = ''; deleteActaCompletaModal = true; }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                             <span>🗑️</span><span>Eliminar</span>
                         </button>
+                        {% endif %}
                     </div>
                 </div>
+                {% endif %}
                 {% else %}
+                {% if can_add %}
                 <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'" @click="if (!isBloqueado) actaCompletaModal = true" class="flex-1 py-1.5 px-2.5 text-white rounded-lg font-bold text-xs flex items-center justify-center space-x-1 shadow-2xs transition-colors">
                     <span>+ Subir Acta General</span>
                 </button>
+                {% endif %}
                 {% endif %}
             </div>
         </div>

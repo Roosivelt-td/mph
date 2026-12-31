@@ -14,10 +14,12 @@
                     <p class="text-xs text-gray-500">Cantidad de partidos políticos: <span class="font-bold text-gray-900">{{ partidos_resultados|length }}</span></p>
                 </div>
                 <!-- Botón para registrar nuevo partido político -->
+                {% if can_add %}
                 <button type="button" :disabled="isBloqueado" :class="isBloqueado ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700'" @click="if (!isBloqueado) { integrantesList = []; addPartidoModal = true; }" class="px-3 py-1.5 text-white rounded text-xs font-medium flex items-center space-x-1 shadow-xs transition-colors cursor-pointer">
                     <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>+ Agregar partido político</span>
                 </button>
+                {% endif %}
             </div>
 
             <!-- Banner del Ganador Oficial / Mayoría Simple -->
@@ -70,22 +72,30 @@
                             </div>
                         </div>
                         <!-- Menú desplegable de opciones para el partido (Ver info, Editar, Eliminar) -->
+                        {% if can_view or can_change or can_delete %}
                         <div class="relative" x-data="{ open: false }">
                             <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-gray-200 hover:border-gray-300 transition-colors shadow-2xs cursor-pointer" title="Opciones">
                                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
                             </button>
                             <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                                {% if can_view %}
                                 <button type="button" @click="open = false; openViewPartido('{{ res.partido.id }}')" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium hover:bg-gray-50 text-gray-700 cursor-pointer">
                                     <span>👁️</span><span>Ver info</span>
                                 </button>
+                                {% endif %}
+                                {% if can_change %}
                                 <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; openEditPartido('{{ res.partido.id }}'); }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                                     <span>✏️</span><span>Editar</span>
                                 </button>
+                                {% endif %}
+                                {% if can_delete %}
                                 <button type="button" :disabled="isBloqueado {% if partidos_resultados|length <= 1 and mesas %} || true{% endif %}" @click="if(!isBloqueado {% if partidos_resultados|length <= 1 and mesas %} && false{% endif %}) { open = false; openDeletePartido('{{ res.partido.id }}'); }" :class="(isBloqueado {% if partidos_resultados|length <= 1 and mesas %} || true{% endif %}) ? 'opacity-40 cursor-not-allowed text-gray-300' : 'hover:bg-red-50 text-red-600'" title="{% if partidos_resultados|length <= 1 and mesas %}No se puede eliminar el último partido político mientras existan mesas registradas{% else %}Eliminar partido{% endif %}" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                                     <span>🗑️</span><span>Eliminar</span>
                                 </button>
+                                {% endif %}
                             </div>
                         </div>
+                        {% endif %}
                     </div>
                 </div>
                 {% empty %}
@@ -110,6 +120,7 @@
                         <span>📊</span>
                         <span class="hidden sm:inline">Ver Resumen</span>
                     </button>
+                    {% if can_add %}
                     <button type="button"
                             :disabled="isBloqueado {% if not partidos %} || true{% endif %}"
                             :class="(isBloqueado {% if not partidos %} || true{% endif %}) ? 'opacity-40 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700'"
@@ -119,6 +130,7 @@
                         <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                         <span>+ Agregar mesa</span>
                     </button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -135,19 +147,25 @@
                                     👁️
                                 </button>
                                 <!-- Menú de opciones de la mesa (Editar, Eliminar) -->
+                                {% if can_change or can_delete %}
                                 <div class="relative" x-data="{ open: false }">
                                     <button type="button" @click="open = !open" class="p-1.5 bg-white text-gray-600 hover:text-gray-900 rounded-lg border border-gray-200 hover:border-gray-300 transition-colors shadow-2xs cursor-pointer" title="Opciones">
                                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
                                     </button>
                                     <div x-show="open" @click.away="open = false" x-cloak class="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-xl shadow-xl py-1 z-20 text-xs space-y-0.5">
+                                        {% if can_change %}
                                         <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; openEditMesa('{{ mesa.id }}'); }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-50 text-gray-700'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                                             <span>✏️</span><span>Editar mesa</span>
                                         </button>
+                                        {% endif %}
+                                        {% if can_delete %}
                                         <button type="button" :disabled="isBloqueado" @click="if(!isBloqueado) { open = false; openDeleteMesa({ id: '{{ mesa.id }}', numero_mesa: '{{ mesa.numero_mesa|escapejs }}', acta_pdf: '{% if mesa.acta_pdf_url %}{{ mesa.acta_pdf_url|escapejs }}{% endif %}' }); }" :class="isBloqueado ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'" class="w-full text-left px-3 py-1.5 flex items-center space-x-2 font-medium transition-colors cursor-pointer">
                                             <span>🗑️</span><span>Eliminar mesa</span>
                                         </button>
+                                        {% endif %}
                                     </div>
                                 </div>
+                                {% endif %}
                             </div>
                         </div>
                         <span class="text-xs text-gray-500 font-medium">Electores: <strong class="text-gray-800 font-mono">{{ mesa.electores_habiles }}</strong></span>
