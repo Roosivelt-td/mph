@@ -581,11 +581,13 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
                         log_audit(request, 'MODIFICACION', 'Documento', centro.id, f"Actualización de Acta Completa para {centro.nombre}")
                         messages.success(request, 'Acta electoral completa actualizada correctamente.')
                     else:
-                        doc = Documento.objects.create(
+                        doc = Documento(
                             nombre=pdf_name,
                             archivo=pdf_file,
                             tipo_documento=tipo_doc
                         )
+                        doc._centro_poblado = centro
+                        doc.save()
                         centro.documento_acta_completa = doc
                         log_audit(request, 'CREACION', 'Documento', centro.id, f"Registro de Acta Completa: {pdf_name}")
                         messages.success(request, 'Acta electoral completa registrada correctamente.')
@@ -646,21 +648,25 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
                 log_audit(request, 'MODIFICACION', 'Documento', centro.id, f"Actualización de Padrón Electoral para {centro.nombre}")
                 messages.success(request, 'Padrón de electores actualizado correctamente.')
             elif pdf_file:
-                doc = Documento.objects.create(
+                doc = Documento(
                     nombre=pdf_file.name,
                     archivo=pdf_file,
                     tipo_documento=tipo_doc,
                     clave=clave_pdf
                 )
+                doc._centro_poblado = centro
+                doc.save()
                 centro.documento_padron = doc
                 log_audit(request, 'CREACION', 'Documento', centro.id, f"Registro de Padrón Electoral: {pdf_file.name}")
                 messages.success(request, 'Padrón de electores registrado correctamente.')
             else:
-                doc = Documento.objects.create(
+                doc = Documento(
                     nombre='padron_electoral.pdf',
                     tipo_documento=tipo_doc,
                     clave=clave_pdf
                 )
+                doc._centro_poblado = centro
+                doc.save()
                 centro.documento_padron = doc
                 messages.success(request, 'Padrón de electores registrado correctamente.')
 
