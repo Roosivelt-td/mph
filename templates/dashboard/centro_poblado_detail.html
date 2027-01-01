@@ -11,6 +11,14 @@
 <!-- Contenedor principal con el componente Alpine -->
 <div x-data="centroPobladoData()" class="space-y-6">
 
+    <!-- Botón Volver Atrás -->
+    <div class="flex items-center justify-between">
+        <a href="javascript:history.back()" class="inline-flex items-center text-xs bg-white hover:bg-gray-100 text-gray-700 px-3.5 py-2 rounded-xl font-bold border border-gray-200 shadow-2xs transition-colors cursor-pointer">
+            <svg class="w-4 h-4 mr-1.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            <span>Volver atrás</span>
+        </a>
+    </div>
+
     <!-- Sección 1: Barra superior (Estado del proceso y control de bloqueo) -->
     {% include 'dashboard/centro_poblado_detail/_section_barra_superior.html' %}
 
