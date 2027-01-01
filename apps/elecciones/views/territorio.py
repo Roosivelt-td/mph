@@ -608,6 +608,18 @@ def centro_poblado_detail(request, pk, proceso_pk=None, distrito_pk=None):
                         print("Error deleting padron archivo:", e)
                 if doc:
                     doc.delete()
+
+                if centro.distrito and centro.distrito.provincia:
+                    prov_s = slugify(centro.distrito.provincia.nombre).replace('-', '_').upper()
+                    dist_s = slugify(centro.distrito.nombre).replace('-', '_').upper()
+                    centro_s = slugify(centro.nombre).replace('-', '_').upper()
+                    pass_key = f"documento/{prov_s}/{dist_s}/{centro_s}/padron_electoral/password.txt"
+                    try:
+                        if default_storage.exists(pass_key):
+                            default_storage.delete(pass_key)
+                    except Exception as err:
+                        print(f"Error deleting password.txt: {err}")
+
                 log_audit(request, 'ELIMINACION', 'Documento', centro.id, f"Eliminación de Padrón Electoral para {centro.nombre}")
                 messages.success(request, 'Padrón electoral eliminado correctamente.')
         else:
